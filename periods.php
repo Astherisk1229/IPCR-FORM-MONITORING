@@ -93,8 +93,7 @@ render_settings_tabs();
 ?>
 <div class="page-head">
   <div>
-    <h1>Rating periods and deadlines</h1>
-    <p class="muted">A submission dated on or before the deadline is On-Time; after it, Late. Changing a deadline re-tags every record of that period.</p>
+    <h1>Rating periods</h1>
   </div>
 </div>
 
@@ -133,7 +132,7 @@ render_settings_tabs();
     <label>Start <input type="date" name="start_date" required value="<?= e($form['start_date']) ?>"></label>
     <label>End <input type="date" name="end_date" required value="<?= e($form['end_date']) ?>"></label>
   </div>
-  <label>Submission deadline <input type="date" name="deadline" required value="<?= e($form['deadline']) ?>"></label>
+  <label title="Forms received after this date are Late. Changing it re-tags the period.">Deadline <input type="date" name="deadline" required value="<?= e($form['deadline']) ?>"></label>
   <label class="check"><input type="checkbox" name="is_current" value="1"<?= (int)$form['is_current'] ? ' checked' : '' ?>> Current period (shown on the dashboard)</label>
   <div class="form-actions"><button class="btn">Save period</button><?php if ($editing): ?><a class="btn btn-link" href="periods.php">Cancel</a><?php endif; ?></div>
 </form>

@@ -167,8 +167,7 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
 ?>
 <div class="page-head">
   <div>
-    <h1><?= $sub ? 'Edit IPCR record ' . e($sub['tracking_no']) : 'Encode received IPCR' ?></h1>
-    <p class="muted">Pick the employee, the rating period and the date the form was received. Status is set automatically from the period deadline.</p>
+    <h1><?= $sub ? 'Edit ' . e($sub['tracking_no']) : 'Encode IPCR' ?></h1>
   </div>
 </div>
 
@@ -183,9 +182,9 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
 
   <label class="span-2"><span>Name <span class="req">*</span></span>
     <input list="personnel-options" name="personnel_name" id="personnel_name" required<?= $sub ? '' : ' autofocus' ?>
-           placeholder="Start typing a name from the master list"
+           placeholder="Type a name"
            value="<?= e($selected ? $label($selected) : ($_POST['personnel_name'] ?? '')) ?>">
-    <small class="hint">Not on the list? <a href="personnel.php?new=1">Add personnel</a> first.</small>
+    <small class="hint"><a href="personnel.php?new=1">+ New person</a></small>
   </label>
   <datalist id="personnel-options">
     <?php foreach ($personnel as $p): if ((int)$p['active'] !== 1 && $p['id'] !== ($form['personnel_id'] ?? null)) continue; ?>
@@ -194,7 +193,7 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
   </datalist>
 
   <details class="span-2 override"<?= $sub ? ' open' : '' ?>>
-    <summary>FVT team, municipality and position: <span id="pdetails"><?= $selected ? e(implode(' · ', array_filter([$selected['team'] ?? '', $selected['municipality'] ?? '', $selected['position'] ?? '']))) : 'taken from the master list' ?></span> <span class="muted">(change only if different on this form)</span></summary>
+    <summary>FVT team, municipality and position: <span id="pdetails"><?= $selected ? e(implode(' · ', array_filter([$selected['team'] ?? '', $selected['municipality'] ?? '', $selected['position'] ?? '']))) : 'from the master list' ?></span> </summary>
     <div class="form-grid inner">
     <label>FVT team
       <select name="team_id" id="team_id"><?= options(lookups('team'), $form['team_id'], '— From master list —') ?></select>
@@ -222,7 +221,7 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
   <div class="status-preview" aria-live="polite">Status: <span id="status-preview">—</span></div>
 
   <label class="span-2">Remarks
-    <textarea name="remarks" rows="2" placeholder="Optional, e.g. received by mail, incomplete signatures"><?= e($form['remarks'] ?? '') ?></textarea>
+    <textarea name="remarks" rows="2" placeholder="Optional"><?= e($form['remarks'] ?? '') ?></textarea>
   </label>
 
   <div id="dup-warning" class="alert alert-warning span-2" role="alert"<?= $sameName ? '' : ' hidden' ?>>
@@ -231,7 +230,13 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
 
   <div class="form-actions span-2">
     <button type="submit" class="btn" id="save-btn"><?= $sub ? 'Save changes' : 'Log submission' ?></button>
-    <a class="btn btn-link" href="<?= $sub ? 'tracker.php' : 'index.php' ?>">Cancel</a>
+    <a class="btn btn-link" href="<?= $sub ? 'tracker.php?period_id=' . e($sub['period_id']) : 'index.php' ?>">Cancel</a>
+    <?php if ($sub && can('admin')): ?>
+      <input type="hidden" name="id" value="<?= e($sub['id']) ?>">
+      <input type="hidden" name="back" value="<?= e('period_id=' . $sub['period_id']) ?>">
+      <button class="linklike danger push-right" type="submit" name="action" value="delete" formaction="tracker.php" formnovalidate
+              data-confirm="Delete <?= e($sub['tracking_no']) ?>? The employee goes back to Not submitted for this period.">Delete record</button>
+    <?php endif; ?>
   </div>
 </form>
 <?php render_footer();

@@ -179,8 +179,8 @@ render_header('Personnel');
 ?>
 <div class="page-head">
   <div>
-    <h1>Personnel master list</h1>
-    <p class="muted">Everyone expected to submit an IPCR. Active personnel without a record for a period show as Pending or Overdue.</p>
+    <h1>Personnel</h1>
+    <p class="muted"><?= count($list) ?> on the master list</p>
   </div>
   <?php if (can('encoder') && !$showForm): ?>
   <div class="head-actions"><a class="btn" href="personnel.php?new=1">Add personnel</a></div>
@@ -219,19 +219,17 @@ render_header('Personnel');
   <label>Municipality <select name="municipality_id"><?= options(lookups('municipality', false), $fm, 'All') ?></select></label>
   <label>FVT team <select name="team_id"><?= options(lookups('team', false), $ft, 'All') ?></select></label>
   <label class="check"><input type="checkbox" name="inactive" value="1"<?= $showInactive ? ' checked' : '' ?>> Include inactive</label>
-  <div class="filter-actions"><button class="btn">Apply</button><a class="btn btn-link" href="personnel.php">Clear</a></div>
+  <div class="filter-actions"><button class="btn btn-secondary">Search</button><a class="btn btn-link" href="personnel.php">Clear</a></div>
 </form>
 
 <div class="card table-wrap">
-  <p class="muted"><?= count($list) ?> personnel</p>
   <?php if (!$list): ?><p class="empty muted">No personnel yet. Add them one by one or import a CSV below.</p><?php else: ?>
   <table class="table">
-    <thead><tr><th>Name</th><th>FVT team</th><th>Municipality</th><th>Position</th><th>Status</th><?php if (can('encoder')): ?><th class="actions">Actions</th><?php endif; ?></tr></thead>
+    <thead><tr><th>Name</th><th>FVT team</th><th>Municipality</th><th>Position</th><?php if (can('encoder')): ?><th class="actions"></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($list as $p): ?>
       <tr<?= (int)$p['active'] ? '' : ' class="inactive"' ?>>
-        <td><?= e($p['full_name']) ?></td><td><?= e($p['team']) ?></td><td><?= e($p['municipality']) ?></td><td><?= e($p['position']) ?></td>
-        <td><?= (int)$p['active'] ? 'Active' : 'Inactive' ?></td>
+        <td><?= e($p['full_name']) ?><?= (int)$p['active'] ? '' : ' <span class="muted">(inactive)</span>' ?></td><td><?= e($p['team']) ?></td><td><?= e($p['municipality']) ?></td><td><?= e($p['position']) ?></td>
         <?php if (can('encoder')): ?>
         <td class="actions">
           <a href="personnel.php?id=<?= $p['id'] ?>">Edit</a>
@@ -245,11 +243,13 @@ render_header('Personnel');
 </div>
 
 <?php if (can('encoder')): ?>
-<form method="post" enctype="multipart/form-data" class="card">
-  <h2>Import personnel from CSV</h2>
-  <p class="muted">Columns: Name, FVT Team, Municipality, Position. Save your Excel sheet as "CSV UTF-8". Names already on the list are skipped; new teams, municipalities or positions are added to the lists. <a href="personnel.php?template=1">Download template</a></p>
-  <?= csrf_field() ?><input type="hidden" name="action" value="import">
-  <div class="inline-form"><input type="file" name="csv" accept=".csv,text/csv" required><button class="btn btn-secondary" type="submit">Import</button></div>
-</form>
+<details class="card import">
+  <summary>Import from Excel (CSV)</summary>
+  <form method="post" enctype="multipart/form-data">
+    <p class="muted small">Columns: Name, FVT Team, Municipality, Position. Save as "CSV UTF-8". Names already listed are skipped. <a href="personnel.php?template=1">Template</a></p>
+    <?= csrf_field() ?><input type="hidden" name="action" value="import">
+    <div class="inline-form"><input type="file" name="csv" accept=".csv,text/csv" required><button class="btn btn-secondary" type="submit">Import</button></div>
+  </form>
+</details>
 <?php endif; ?>
 <?php render_footer();

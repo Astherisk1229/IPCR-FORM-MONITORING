@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+/** URL of a static file with its version, so browsers can cache it for a year and still get updates. */
+function asset(string $path): string
+{
+    return e($path . '?v=' . (@filemtime(__DIR__ . '/../' . $path) ?: '1'));
+}
+
 /** Sidebar sections: [heading, [[href, label, icon, minimum role], ...]] */
 function nav_sections(): array
 {
@@ -32,7 +38,9 @@ function render_header(string $title): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
 <title><?= e($title) ?> · <?= e(cfg('app_name')) ?></title>
-<link rel="stylesheet" href="assets/app.css">
+<meta name="color-scheme" content="light">
+<style>html,body{background:#f4f6f8}.sidebar{background:#155232}</style>
+<link rel="stylesheet" href="<?= asset('assets/app.css') ?>">
 </head>
 <body class="<?= $u ? 'with-sidebar' : 'no-sidebar' ?>">
 <?php if ($u): ?>
@@ -74,8 +82,7 @@ function render_footer(): void
 {
     ?>
 </main>
-<footer class="footer"><?= e(cfg('office_name')) ?> · <?= e(cfg('app_name')) ?></footer>
-<script src="assets/app.js"></script>
+<script src="<?= asset('assets/app.js') ?>" defer></script>
 </body>
 </html>
 <?php
@@ -87,8 +94,8 @@ function render_filters(array $f, bool $allPeriods): void
     $statuses = $allPeriods ? ['On-Time', 'Late'] : [NOT_SUBMITTED, 'On-Time', 'Late', 'Pending', 'Overdue'];
     ?>
 <form method="get" class="filters" data-autosubmit>
-  <label class="grow">Search name or tracking no.
-    <input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="e.g. Dela Cruz or IPCR-2026-00012">
+  <label class="grow">Search
+    <input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Name or tracking no., then Enter">
   </label>
   <label>Rating period
     <select name="period_id">
@@ -96,25 +103,24 @@ function render_filters(array $f, bool $allPeriods): void
       <option value="<?= ALL_PERIODS ?>"<?= $allPeriods ? ' selected' : '' ?>>All periods (received forms)</option>
     </select>
   </label>
-  <label>Municipality (DARMO)
-    <select name="municipality_id"><?= options(lookups('municipality', false), $f['municipality_id'], 'All municipalities') ?></select>
+  <label>Municipality
+    <select name="municipality_id"><?= options(lookups('municipality', false), $f['municipality_id'], 'All') ?></select>
   </label>
   <label>FVT team
-    <select name="team_id"><?= options(lookups('team', false), $f['team_id'], 'All teams') ?></select>
+    <select name="team_id"><?= options(lookups('team', false), $f['team_id'], 'All') ?></select>
   </label>
   <label>Position
-    <select name="position_id"><?= options(lookups('position', false), $f['position_id'], 'All positions') ?></select>
+    <select name="position_id"><?= options(lookups('position', false), $f['position_id'], 'All') ?></select>
   </label>
   <label>Status
     <select name="status">
-      <option value="">All statuses</option>
+      <option value="">All</option>
       <?php foreach ($statuses as $s): ?>
         <option<?= $f['status'] === $s ? ' selected' : '' ?>><?= e($s) ?></option>
       <?php endforeach; ?>
     </select>
   </label>
   <div class="filter-actions">
-    <button type="submit" class="btn btn-secondary">Search</button>
     <a class="btn btn-link" href="?">Clear</a>
   </div>
 </form>

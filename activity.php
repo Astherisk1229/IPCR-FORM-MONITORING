@@ -27,7 +27,7 @@ unset($u);
 render_header('Activity log');
 render_settings_tabs();
 ?>
-<div class="page-head"><div><h1>Activity log</h1><p class="muted">Every sign-in, encoding, edit and deletion, with who did it and when.</p></div></div>
+<div class="page-head"><div><h1>Activity log</h1></div></div>
 <form method="get" class="filters" data-autosubmit>
   <label>What
     <select name="entity">
@@ -40,7 +40,7 @@ render_settings_tabs();
   <label>User <select name="user_id"><?= options($users, $userId, 'All users') ?></select></label>
   <label>From <input type="date" name="from" value="<?= e($from) ?>"></label>
   <label>To <input type="date" name="to" value="<?= e($to) ?>"></label>
-  <div class="filter-actions"><button class="btn">Apply</button><a class="btn btn-link" href="activity.php">Clear</a></div>
+  <div class="filter-actions"><button class="btn btn-secondary">Search</button><a class="btn btn-link" href="activity.php">Clear</a></div>
 </form>
 <div class="card table-wrap">
   <?php if (!$logs): ?><p class="empty muted">No activity matches.</p><?php else: ?>
