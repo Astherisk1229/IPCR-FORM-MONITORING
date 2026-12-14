@@ -21,9 +21,8 @@ if (is_post()) {
         $errors[] = 'Choose a password different from the current one.';
     }
     if (!$errors) {
-        db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?')
-            ->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
-        log_activity('update', 'user', (int)$u['id'], 'Changed own password');
+        store()->update('users', $u['id'], ['password_hash' => password_hash($new, PASSWORD_DEFAULT), 'must_change_password' => 0]);
+        log_activity('update', 'user', $u['id'], 'Changed own password');
         flash('success', 'Password changed.');
         redirect('index.php');
     }

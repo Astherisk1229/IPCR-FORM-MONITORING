@@ -32,7 +32,7 @@ function redirect(string $url): void
 function flash(?string $type = null, ?string $msg = null): array
 {
     if ($type !== null) {
-        $_SESSION['flash'][] = [$type, $msg];
+        $_SESSION['flash'][] = [$type, preg_replace('/\.\.(\s|$)/', '.$1', (string)$msg)];
         return [];
     }
     $f = $_SESSION['flash'] ?? [];
@@ -103,46 +103,53 @@ function pct(int $part, int $whole): float
 
 function lookups(string $type, bool $activeOnly = true): array
 {
-    $sql = 'SELECT * FROM lookups WHERE type = ?' . ($activeOnly ? ' AND active = 1' : '') . ' ORDER BY sort_order, name';
-    $st = db()->prepare($sql);
-    $st->execute([$type]);
-    return $st->fetchAll();
+    $rows = store()->all('lookups', ['type' => $type]);
+    if ($activeOnly) {
+        $rows = array_values(array_filter($rows, fn($l) => (int)$l['active'] === 1));
+    }
+    usort($rows, fn($a, $b) => [(int)$a['sort_order'], $a['name']] <=> [(int)$b['sort_order'], $b['name']]);
+    return $rows;
 }
 
 function lookup_map(string $type): array
 {
     $out = [];
     foreach (lookups($type, false) as $l) {
-        $out[(int)$l['id']] = $l['name'];
+        $out[$l['id']] = $l['name'];
     }
     return $out;
 }
 
 function periods(): array
 {
-    return db()->query('SELECT * FROM periods ORDER BY start_date DESC')->fetchAll();
+    return sort_docs(store()->all('periods'), 'start_date', 'desc');
 }
 
-function period(int $id): ?array
+function period(?string $id): ?array
 {
-    $st = db()->prepare('SELECT * FROM periods WHERE id = ?');
-    $st->execute([$id]);
-    return $st->fetch() ?: null;
+    return $id ? store()->get('periods', $id) : null;
 }
 
 function current_period(): ?array
 {
-    $p = db()->query('SELECT * FROM periods WHERE is_current = 1 ORDER BY start_date DESC LIMIT 1')->fetch();
-    if (!$p) {
-        $p = db()->query('SELECT * FROM periods ORDER BY start_date DESC LIMIT 1')->fetch();
+    $all = periods();
+    foreach ($all as $p) {
+        if ((int)$p['is_current'] === 1) {
+            return $p;
+        }
     }
-    return $p ?: null;
+    return $all[0] ?? null;
 }
 
-function log_activity(string $action, string $entity, ?int $entityId = null, string $details = ''): void
+function log_activity(string $action, string $entity, ?string $entityId = null, string $details = '', ?array $user = null): void
 {
-    $st = db()->prepare('INSERT INTO activity_log (user_id, action, entity, entity_id, details, created_at) VALUES (?,?,?,?,?,?)');
-    $st->execute([current_user()['id'] ?? null, $action, $entity, $entityId, $details, now()]);
+    $user ??= current_user();
+    store()->create('activity_log', [
+        'user_id' => $user['id'] ?? null,
+        'user_name' => $user['full_name'] ?? 'System',
+        'action' => $action, 'entity' => $entity, 'entity_id' => $entityId,
+        'details' => $details, 'created_at' => now(),
+    ]);
 }
 
 function csrf_token(): string
@@ -184,6 +191,13 @@ function int_param(array $src, string $key): ?int
 {
     $v = $src[$key] ?? '';
     return ctype_digit((string)$v) ? (int)$v : null;
+}
+
+/** A document id from the request, or null. */
+function id_param(array $src, string $key): ?string
+{
+    $v = $src[$key] ?? '';
+    return is_string($v) && valid_id($v) ? $v : null;
 }
 
 function options(array $rows, $selected, string $placeholder = ''): string

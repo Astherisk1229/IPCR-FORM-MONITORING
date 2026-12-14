@@ -3,14 +3,25 @@ require __DIR__ . '/includes/bootstrap.php';
 require_role('admin');
 
 $errors = [];
-$editing = ($id = int_param($_GET, 'id')) ? period($id) : null;
+$editing = period(id_param($_GET, 'id'));
 $form = $editing ?? ['label' => '', 'start_date' => '', 'end_date' => '', 'deadline' => '', 'is_current' => 0];
+
+/** Make $id the only current period. */
+function set_current(string $id): void
+{
+    foreach (periods() as $p) {
+        $want = $p['id'] === $id ? 1 : 0;
+        if ((int)$p['is_current'] !== $want) {
+            store()->update('periods', $p['id'], ['is_current' => $want]);
+        }
+    }
+}
 
 if (is_post()) {
     csrf_check();
     $action = $_POST['action'] ?? '';
     if ($action === 'save') {
-        $pid = int_param($_POST, 'id');
+        $pid = id_param($_POST, 'id');
         $form = [
             'label'      => normalize_name((string)($_POST['label'] ?? '')),
             'start_date' => (string)($_POST['start_date'] ?? ''),
@@ -29,62 +40,52 @@ if (is_post()) {
         if (!$errors && $form['end_date'] < $form['start_date']) {
             $errors[] = 'The end date must be after the start date.';
         }
-        $st = db()->prepare('SELECT id FROM periods WHERE label = ? AND id <> ?');
-        $st->execute([$form['label'], $pid ?? 0]);
-        if ($st->fetchColumn()) {
-            $errors[] = 'A period with this label already exists.';
+        foreach (periods() as $p) {
+            if ($p['id'] !== $pid && mb_strtolower($p['label']) === mb_strtolower($form['label'])) {
+                $errors[] = 'A period with this label already exists.';
+            }
         }
         if (!$errors) {
-            db()->beginTransaction();
-            if ($form['is_current']) {
-                db()->exec('UPDATE periods SET is_current = 0');
-            }
-            $vals = [$form['label'], $form['start_date'], $form['end_date'], $form['deadline'], $form['is_current']];
-            if ($pid) {
-                $old = period($pid);
-                db()->prepare('UPDATE periods SET label=?, start_date=?, end_date=?, deadline=?, is_current=? WHERE id=?')->execute(array_merge($vals, [$pid]));
+            if ($pid && ($old = period($pid))) {
+                store()->update('periods', $pid, $form);
                 $msg = 'updated period ' . $form['label'];
                 if ($old['deadline'] !== $form['deadline']) {
                     $msg .= sprintf(': deadline %s → %s (statuses recomputed)', $old['deadline'], $form['deadline']);
                 }
                 log_activity('update', 'period', $pid, $msg);
             } else {
-                db()->prepare('INSERT INTO periods (label, start_date, end_date, deadline, is_current, created_at) VALUES (?,?,?,?,?,?)')->execute(array_merge($vals, [now()]));
-                log_activity('create', 'period', (int)db()->lastInsertId(), 'added period ' . $form['label'] . ', deadline ' . $form['deadline']);
+                $pid = store()->create('periods', $form + ['created_at' => now()]);
+                log_activity('create', 'period', $pid, 'added period ' . $form['label'] . ', deadline ' . $form['deadline']);
             }
-            db()->commit();
+            if ($form['is_current']) {
+                set_current($pid);
+            }
             flash('success', 'Saved ' . $form['label'] . '.');
             redirect('periods.php');
         }
         $editing = $pid ? ['id' => $pid] + $form : null;
     }
-    if ($action === 'current') {
-        $pid = int_param($_POST, 'id');
-        db()->exec('UPDATE periods SET is_current = 0');
-        db()->prepare('UPDATE periods SET is_current = 1 WHERE id = ?')->execute([$pid]);
-        log_activity('update', 'period', $pid, 'set current period to ' . (period($pid)['label'] ?? ''));
+    if ($action === 'current' && ($p = period(id_param($_POST, 'id')))) {
+        set_current($p['id']);
+        log_activity('update', 'period', $p['id'], 'set current period to ' . $p['label']);
         flash('success', 'Current period changed. The dashboard now shows it by default.');
         redirect('periods.php');
     }
-    if ($action === 'delete') {
-        $pid = int_param($_POST, 'id');
-        $st = db()->prepare('SELECT COUNT(*) FROM submissions WHERE period_id = ?');
-        $st->execute([$pid]);
-        if ((int)$st->fetchColumn() > 0) {
+    if ($action === 'delete' && ($p = period(id_param($_POST, 'id')))) {
+        if (store()->all('submissions', ['period_id' => $p['id']])) {
             flash('error', 'This period has IPCR records, so it cannot be deleted.');
         } else {
-            $label = period($pid)['label'] ?? '';
-            db()->prepare('DELETE FROM periods WHERE id = ?')->execute([$pid]);
-            log_activity('delete', 'period', $pid, 'deleted period ' . $label);
-            flash('success', 'Deleted ' . $label . '.');
+            store()->delete('periods', $p['id']);
+            log_activity('delete', 'period', $p['id'], 'deleted period ' . $p['label']);
+            flash('success', 'Deleted ' . $p['label'] . '.');
         }
         redirect('periods.php');
     }
 }
 
 $counts = [];
-foreach (db()->query('SELECT period_id, COUNT(*) c FROM submissions GROUP BY period_id') as $r) {
-    $counts[(int)$r['period_id']] = (int)$r['c'];
+foreach (store()->all('submissions') as $s) {
+    $counts[$s['period_id']] = ($counts[$s['period_id']] ?? 0) + 1;
 }
 
 render_header('Rating periods');
@@ -106,13 +107,13 @@ render_header('Rating periods');
         <td><?= e($p['label']) ?><?php if ((int)$p['is_current']): ?> <span class="badge badge-current">Current</span><?php endif; ?></td>
         <td><?= e(fmt_date($p['start_date'])) ?> – <?= e(fmt_date($p['end_date'])) ?></td>
         <td><?= e(fmt_date($p['deadline'])) ?></td>
-        <td class="num"><?= $counts[(int)$p['id']] ?? 0 ?></td>
+        <td class="num"><?= $counts[$p['id']] ?? 0 ?></td>
         <td class="actions">
           <a href="periods.php?id=<?= $p['id'] ?>">Edit</a>
           <?php if (!(int)$p['is_current']): ?>
           <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="current"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="linklike">Set current</button></form>
           <?php endif; ?>
-          <?php if (empty($counts[(int)$p['id']])): ?>
+          <?php if (empty($counts[$p['id']])): ?>
           <form method="post" class="inline" data-confirm="Delete <?= e($p['label']) ?>?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="linklike danger">Delete</button></form>
           <?php endif; ?>
         </td>

@@ -6,7 +6,7 @@ $f = read_filters($_GET);
 $period = $f['period_id'] ? period($f['period_id']) : null;
 $period = $period ?? current_period();
 if ($period) {
-    $f['period_id'] = (int)$period['id'];
+    $f['period_id'] = $period['id'];
     $_GET['period_id'] = $period['id'];
 }
 

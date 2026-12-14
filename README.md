@@ -23,40 +23,68 @@ not submitted shows as Pending (before the deadline) or Overdue (after it).
   and team, personnel list, "Prepared by / Noted by" lines) that saves as PDF from the browser.
 - **User roles**: Administrator (everything), Encoder (encode, edit, maintain personnel),
   Viewer (look and export).
-- **Activity log** of every sign-in, encoding, edit, deletion and export, with user and time.
+- **Activity log** of every sign-in, encoding, edit, deletion and export, with user and time
+  (the page searches the newest 5,000 entries).
 
-## Requirements
+## How it runs
 
-PHP 8.1 or newer with `pdo_sqlite` (default) or `pdo_mysql`. No Composer packages and no internet
-access needed. Works with XAMPP/WAMP/Laragon on Windows or any Linux server with Apache or Nginx.
+- **Database: Firebase (Cloud Firestore).** The app talks to Firestore through its REST API with a
+  service account, so no Firebase SDK or Composer packages are needed. Every IPCR record is stored with
+  the key `<personnel>__<period>`, so Firestore itself refuses a second record for the same person and period.
+- **Hosting: Render**, using the included `Dockerfile` (PHP 8.3 + Apache) and `render.yaml` blueprint.
+- For offline use or testing, `DB_DRIVER=local` stores everything in one SQLite file in `data/` instead.
 
-## Install on XAMPP (Windows)
+## Set up Firebase (once)
 
-1. Copy this folder to `C:\xampp\htdocs\ipcr`.
-2. Start Apache in the XAMPP Control Panel.
-3. Open `http://localhost/ipcr` and sign in with **admin / admin123**. You will be asked to change the
-   password right away.
-4. Go to **Periods** and check the deadlines (the two 2026 periods are seeded with placeholder
-   deadlines of July 15 and January 15). Then **Lists** for your municipalities, FVT teams and positions,
-   then **Personnel** to load the master list, then **Users** to create encoder accounts.
+1. Go to <https://console.firebase.google.com>, click **Create a project**, and name it (for example
+   `ipcr-monitoring`). Google Analytics is not needed.
+2. In the project, open **Build → Firestore Database → Create database**. Choose **Production mode** and a
+   location close to you (for example `asia-southeast1`, Singapore). The location can't be changed later.
+3. Open the **Rules** tab, paste the contents of `firestore.rules` from this repository, and click **Publish**.
+   That blocks direct browser access; only the web app (through its service account) can read and write.
+4. Click the gear icon → **Project settings → Service accounts → Generate new private key**. A `.json` file
+   downloads. Treat it like a password: don't email it or commit it to GitHub.
+5. Note the **Project ID** shown under Project settings → General.
 
-Other computers on the office network can then use `http://<this-pc's-IP>/ipcr`.
+## Deploy on Render
 
-By default data is stored in `data/ipcr.sqlite` (back up that one file). To use MySQL/MariaDB instead,
-create an empty database, copy `config.local.sample.php` to `config.local.php` and fill in the
-connection details; tables are created on first visit.
+1. Sign in at <https://render.com> with your GitHub account.
+2. Click **New → Blueprint**, pick this repository, and confirm. Render reads `render.yaml` and asks for:
+   - `FIREBASE_PROJECT_ID`: the project ID from step 5 above.
+   - `FIREBASE_SERVICE_ACCOUNT`: open the downloaded key file in Notepad, copy everything, and paste it.
+   - `ADMIN_INITIAL_PASSWORD`: a password for the first `admin` sign-in (you must change it when you sign in).
+3. Click **Apply**. The first build takes a few minutes. Your site is at `https://ipcr-monitoring.onrender.com`
+   (or the name Render shows).
+4. Sign in as `admin` with the password from step 2, set a new password, then go to **Periods** and set the
+   real deadlines, **Lists** for municipalities/teams/positions, **Personnel** for the master list, and **Users**
+   for encoder accounts.
 
-### Settings
+The free Render plan sleeps after 15 minutes without visitors; the next visit takes about a minute to wake it,
+and everyone is signed out when it sleeps. The data is safe in Firestore either way. The paid "Starter" plan stays awake.
 
-Put overrides in `config.local.php` (see `config.local.sample.php`): office name shown on reports,
-time zone (default Asia/Manila), database, page size.
+### Environment variables
 
-## Try it with sample data
+| Variable                   | Meaning                                                               |
+|----------------------------|-----------------------------------------------------------------------|
+| `DB_DRIVER`                | `firestore` (default when a project ID is set) or `local`             |
+| `FIREBASE_PROJECT_ID`      | Firebase project ID                                                   |
+| `FIREBASE_SERVICE_ACCOUNT` | Service account key: the JSON itself, its base64, or a path to the file |
+| `ADMIN_INITIAL_PASSWORD`   | Password of the first `admin` account (default `admin123`)            |
+| `OFFICE_NAME`              | Office name on reports and the sign-in page                           |
+| `APP_TIMEZONE`             | Default `Asia/Manila`                                                 |
+| `FIRESTORE_EMULATOR_HOST`  | For development with the Firestore emulator, e.g. `127.0.0.1:8085`    |
+
+## Run it locally
+
+PHP 8.1+ with the `curl` and `openssl` extensions (`pdo_sqlite` for local mode):
 
 ```
-php tools/seed_demo.php      # adds 60 sample personnel and submissions to an empty database
-php -S 127.0.0.1:8080        # then open http://127.0.0.1:8080
+php tools/seed_demo.php      # optional: 60 sample personnel and submissions in local mode
+php -S 127.0.0.1:8080        # open http://127.0.0.1:8080, sign in as admin / admin123
 ```
+
+To use Firebase from your own PC, set `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT` before starting
+PHP, or copy `config.local.sample.php` to `config.local.php` and fill it in.
 
 ## Status rules
 
@@ -73,6 +101,6 @@ instead of deleting them so their past records stay.
 ## Security notes
 
 - Change the default admin password (the app forces this at first sign-in).
-- `data/`, `includes/` and `tools/` are blocked by the included `.htaccess` files on Apache. On Nginx,
-  deny those paths in the server config.
+- `data/`, `includes/`, `tools/` and config files are blocked by the included `.htaccess` files.
+- The service account key is only in Render's environment settings, never in the repository.
 - Passwords are hashed; forms are protected against CSRF; five failed sign-ins lock the session for 5 minutes.

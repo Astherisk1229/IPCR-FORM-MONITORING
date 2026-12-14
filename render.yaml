@@ -1,0 +1,21 @@
+# Render Blueprint: New > Blueprint, pick this repository.
+services:
+  - type: web
+    name: ipcr-monitoring
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health.php
+    envVars:
+      - key: DB_DRIVER
+        value: firestore
+      - key: FIREBASE_PROJECT_ID
+        sync: false          # Render asks for it: your Firebase project ID
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false          # Render asks for it: the service account key JSON (or its base64)
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false          # password of the first "admin" login; you must change it at first sign-in
+      - key: OFFICE_NAME
+        value: Department of Agrarian Reform – Provincial Office
+      - key: APP_TIMEZONE
+        value: Asia/Manila

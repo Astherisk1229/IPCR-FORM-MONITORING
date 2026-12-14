@@ -3,17 +3,12 @@ require __DIR__ . '/includes/bootstrap.php';
 $me = require_role('admin');
 
 $errors = [];
-$editing = null;
-if ($id = int_param($_GET, 'id')) {
-    $st = db()->prepare('SELECT * FROM users WHERE id = ?');
-    $st->execute([$id]);
-    $editing = $st->fetch() ?: null;
-}
+$editing = store()->get('users', id_param($_GET, 'id'));
 $form = $editing ?? ['username' => '', 'full_name' => '', 'role' => 'encoder', 'active' => 1];
 
 if (is_post()) {
     csrf_check();
-    $uid = int_param($_POST, 'id');
+    $uid = id_param($_POST, 'id');
     $form = [
         'username'  => strtolower(trim((string)($_POST['username'] ?? ''))),
         'full_name' => normalize_name((string)($_POST['full_name'] ?? '')),
@@ -33,26 +28,25 @@ if (is_post()) {
     if ((!$uid || $password !== '') && strlen($password) < 8) {
         $errors[] = 'The password needs at least 8 characters.';
     }
-    if ($uid === (int)$me['id'] && ($form['role'] !== 'admin' || !$form['active'])) {
+    if ($uid === $me['id'] && ($form['role'] !== 'admin' || !$form['active'])) {
         $errors[] = 'You cannot remove your own administrator access or deactivate yourself.';
     }
-    $st = db()->prepare('SELECT id FROM users WHERE username = ? AND id <> ?');
-    $st->execute([$form['username'], $uid ?? 0]);
-    if ($st->fetchColumn()) {
+    $other = store()->first('users', ['username' => $form['username']]);
+    if ($other && $other['id'] !== $uid) {
         $errors[] = 'That username is taken.';
     }
     if (!$errors) {
-        if ($uid) {
-            db()->prepare('UPDATE users SET username=?, full_name=?, role=?, active=? WHERE id=?')
-                ->execute([$form['username'], $form['full_name'], $form['role'], $form['active'], $uid]);
+        if ($uid && store()->get('users', $uid)) {
+            $data = $form;
             if ($password !== '') {
-                db()->prepare('UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?')->execute([password_hash($password, PASSWORD_DEFAULT), $uid]);
+                $data += ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'must_change_password' => 1];
             }
+            store()->update('users', $uid, $data);
             log_activity('update', 'user', $uid, "updated user {$form['username']} ({$form['role']})" . ($password !== '' ? ', reset password' : ''));
         } else {
-            db()->prepare('INSERT INTO users (username, full_name, password_hash, role, active, must_change_password, created_at) VALUES (?,?,?,?,?,1,?)')
-                ->execute([$form['username'], $form['full_name'], password_hash($password, PASSWORD_DEFAULT), $form['role'], $form['active'], now()]);
-            log_activity('create', 'user', (int)db()->lastInsertId(), "added user {$form['username']} ({$form['role']})");
+            $uid = store()->create('users', $form + ['password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'must_change_password' => 1, 'last_login' => null, 'created_at' => now()]);
+            log_activity('create', 'user', $uid, "added user {$form['username']} ({$form['role']})");
         }
         flash('success', 'Saved ' . $form['username'] . '. They will be asked to change the password on first sign-in.');
         redirect('users.php');
@@ -60,7 +54,8 @@ if (is_post()) {
     $editing = $uid ? ['id' => $uid] + $form : null;
 }
 
-$users = db()->query('SELECT * FROM users ORDER BY active DESC, full_name')->fetchAll();
+$users = store()->all('users');
+usort($users, fn($a, $b) => [-(int)$a['active'], $a['full_name']] <=> [-(int)$b['active'], $b['full_name']]);
 render_header('Users');
 ?>
 <div class="page-head"><div><h1>User accounts</h1>
@@ -75,7 +70,7 @@ render_header('Users');
         <td><?= e($u['full_name']) ?><?= (int)$u['active'] ? '' : ' <span class="muted">(inactive)</span>' ?></td>
         <td class="mono"><?= e($u['username']) ?></td>
         <td><?= e(ROLES[$u['role']] ?? $u['role']) ?></td>
-        <td><?= e(fmt_datetime($u['last_login'])) ?: '<span class="muted">Never</span>' ?></td>
+        <td><?= $u['last_login'] ? e(fmt_datetime($u['last_login'])) : '<span class="muted">Never</span>' ?></td>
         <td><a href="users.php?id=<?= $u['id'] ?>">Edit</a></td>
       </tr>
     <?php endforeach; ?>
