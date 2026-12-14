@@ -1,0 +1,5 @@
+.git
+data/*.sqlite*
+config.local.php
+data/service-account.json
+*.md

@@ -1,4 +1,9 @@
 Options -Indexes
-<FilesMatch "^(config(\.local)?(\.sample)?\.php|README\.md|\.gitignore)$">
+<FilesMatch "^(config(\.local)?(\.sample)?\.php|README\.md|Dockerfile|render\.yaml|firestore\.rules|\..*)$">
     Require all denied
 </FilesMatch>
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "same-origin"
+</IfModule>

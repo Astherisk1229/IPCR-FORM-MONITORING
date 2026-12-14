@@ -11,39 +11,44 @@ if (is_post()) {
         redirect('lists.php');
     }
     $action = $_POST['action'] ?? '';
+    $exists = function (string $name, ?string $except = null) use ($type) {
+        foreach (lookups($type, false) as $l) {
+            if ($l['id'] !== $except && mb_strtolower($l['name']) === mb_strtolower($name)) {
+                return true;
+            }
+        }
+        return false;
+    };
     if ($action === 'add') {
         $name = normalize_name((string)($_POST['name'] ?? ''));
-        $st = db()->prepare('SELECT COUNT(*) FROM lookups WHERE type = ? AND LOWER(name) = ?');
-        $st->execute([$type, mb_strtolower($name)]);
         if ($name === '') {
             flash('error', 'Enter a name.');
-        } elseif ((int)$st->fetchColumn() > 0) {
+        } elseif ($exists($name)) {
             flash('error', "\"$name\" is already on the list.");
         } else {
-            $max = db()->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM lookups WHERE type = ?');
-            $max->execute([$type]);
-            db()->prepare('INSERT INTO lookups (type, name, sort_order) VALUES (?,?,?)')->execute([$type, $name, (int)$max->fetchColumn()]);
-            log_activity('create', 'list', (int)db()->lastInsertId(), "added $type $name");
+            $max = 0;
+            foreach (lookups($type, false) as $l) {
+                $max = max($max, (int)$l['sort_order']);
+            }
+            $id = store()->create('lookups', ['type' => $type, 'name' => $name, 'sort_order' => $max + 1, 'active' => 1]);
+            log_activity('create', 'list', $id, "added $type $name");
             flash('success', "Added $name.");
         }
     }
-    if ($action === 'rename') {
-        $id = int_param($_POST, 'id');
+    $item = store()->get('lookups', id_param($_POST, 'id'));
+    if ($item && $item['type'] === $type && $action === 'rename') {
         $name = normalize_name((string)($_POST['name'] ?? ''));
-        if ($name !== '') {
-            try {
-                db()->prepare('UPDATE lookups SET name = ? WHERE id = ? AND type = ?')->execute([$name, $id, $type]);
-                log_activity('update', 'list', $id, "renamed $type to $name");
-                flash('success', "Renamed to $name. Existing records show the new name.");
-            } catch (PDOException $ex) {
-                flash('error', "\"$name\" is already on the list.");
-            }
+        if ($name !== '' && $exists($name, $item['id'])) {
+            flash('error', "\"$name\" is already on the list.");
+        } elseif ($name !== '' && $name !== $item['name']) {
+            store()->update('lookups', $item['id'], ['name' => $name]);
+            log_activity('update', 'list', $item['id'], "renamed $type {$item['name']} to $name");
+            flash('success', "Renamed to $name. Existing records show the new name.");
         }
     }
-    if ($action === 'toggle') {
-        $id = int_param($_POST, 'id');
-        db()->prepare('UPDATE lookups SET active = 1 - active WHERE id = ? AND type = ?')->execute([$id, $type]);
-        log_activity('update', 'list', $id, "changed $type visibility");
+    if ($item && $item['type'] === $type && $action === 'toggle') {
+        store()->update('lookups', $item['id'], ['active' => (int)$item['active'] === 1 ? 0 : 1]);
+        log_activity('update', 'list', $item['id'], ((int)$item['active'] === 1 ? 'hid ' : 'showed ') . "$type {$item['name']}");
         flash('success', 'Updated. Hidden entries stay on old records but are not offered for new ones.');
     }
     redirect('lists.php#' . $type);

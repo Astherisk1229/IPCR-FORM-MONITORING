@@ -10,31 +10,38 @@ if (($_GET['template'] ?? '') === '1') {
 }
 
 /** Find a lookup by name (case-insensitive); create it when $create is true. */
-function lookup_id(string $type, string $name, bool $create): ?int
+function lookup_id(string $type, string $name, bool $create): ?string
 {
+    static $maps = [];
     $name = normalize_name($name);
     if ($name === '') {
         return null;
     }
-    $st = db()->prepare('SELECT id FROM lookups WHERE type = ? AND LOWER(name) = ?');
-    $st->execute([$type, mb_strtolower($name)]);
-    if ($id = $st->fetchColumn()) {
-        return (int)$id;
+    if (!isset($maps[$type])) {
+        $maps[$type] = [];
+        foreach (lookups($type, false) as $l) {
+            $maps[$type][mb_strtolower($l['name'])] = $l['id'];
+        }
     }
-    if (!$create) {
-        return null;
+    $key = mb_strtolower($name);
+    if (!isset($maps[$type][$key]) && $create) {
+        $maps[$type][$key] = store()->create('lookups', ['type' => $type, 'name' => $name, 'sort_order' => 999, 'active' => 1]);
     }
-    db()->prepare('INSERT INTO lookups (type, name, sort_order) VALUES (?,?,999)')->execute([$type, $name]);
-    return (int)db()->lastInsertId();
+    return $maps[$type][$key] ?? null;
+}
+
+function name_taken(string $name, ?string $exceptId): bool
+{
+    foreach (personnel_by_id() as $p) {
+        if ($p['id'] !== $exceptId && mb_strtolower($p['full_name']) === mb_strtolower($name)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 $errors = [];
-$editing = null;
-if (($id = int_param($_GET, 'id'))) {
-    $st = db()->prepare('SELECT * FROM personnel WHERE id = ?');
-    $st->execute([$id]);
-    $editing = $st->fetch() ?: null;
-}
+$editing = store()->get('personnel', id_param($_GET, 'id'));
 $showForm = $editing || isset($_GET['new']);
 $form = $editing ?? ['full_name' => '', 'municipality_id' => null, 'team_id' => null, 'position_id' => null, 'active' => 1];
 
@@ -44,12 +51,12 @@ if (is_post()) {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'save') {
-        $pid = int_param($_POST, 'id');
+        $pid = id_param($_POST, 'id');
         $form = [
             'full_name'       => normalize_name((string)($_POST['full_name'] ?? '')),
-            'municipality_id' => int_param($_POST, 'municipality_id'),
-            'team_id'         => int_param($_POST, 'team_id'),
-            'position_id'     => int_param($_POST, 'position_id'),
+            'municipality_id' => id_param($_POST, 'municipality_id'),
+            'team_id'         => id_param($_POST, 'team_id'),
+            'position_id'     => id_param($_POST, 'position_id'),
             'active'          => isset($_POST['active']) ? 1 : 0,
         ];
         if ($form['full_name'] === '') {
@@ -58,23 +65,17 @@ if (is_post()) {
         if (!$form['municipality_id'] || !$form['position_id']) {
             $errors[] = 'Choose the municipality and position.';
         }
-        $st = db()->prepare('SELECT id FROM personnel WHERE LOWER(full_name) = ? AND id <> ?');
-        $st->execute([mb_strtolower($form['full_name']), $pid ?? 0]);
-        if (!$errors && $st->fetchColumn() && empty($_POST['confirm_same_name'])) {
+        if (!$errors && name_taken($form['full_name'], $pid) && empty($_POST['confirm_same_name'])) {
             $errors[] = 'Someone with this exact name is already on the master list. Tick "This is a different person" to save anyway.';
             $needsConfirm = true;
         }
         if (!$errors) {
-            $vals = [$form['full_name'], $form['municipality_id'], $form['team_id'], $form['position_id'], $form['active'], now()];
-            if ($pid) {
-                db()->prepare('UPDATE personnel SET full_name=?, municipality_id=?, team_id=?, position_id=?, active=?, updated_at=? WHERE id=?')
-                    ->execute(array_merge($vals, [$pid]));
+            if ($pid && store()->get('personnel', $pid)) {
+                store()->update('personnel', $pid, $form + ['updated_at' => now()]);
                 log_activity('update', 'personnel', $pid, 'updated personnel ' . $form['full_name']);
                 flash('success', 'Saved ' . $form['full_name'] . '.');
             } else {
-                db()->prepare('INSERT INTO personnel (full_name, municipality_id, team_id, position_id, active, updated_at, created_at) VALUES (?,?,?,?,?,?,?)')
-                    ->execute(array_merge($vals, [now()]));
-                $pid = (int)db()->lastInsertId();
+                $pid = store()->create('personnel', $form + ['created_at' => now(), 'updated_at' => now()]);
                 log_activity('create', 'personnel', $pid, 'added personnel ' . $form['full_name']);
                 flash('success', 'Added ' . $form['full_name'] . ' to the master list.');
             }
@@ -84,28 +85,23 @@ if (is_post()) {
         $editing = $pid ? ['id' => $pid] + $form : null;
     }
 
-    if ($action === 'toggle') {
-        $pid = int_param($_POST, 'id');
-        db()->prepare('UPDATE personnel SET active = 1 - active, updated_at = ? WHERE id = ?')->execute([now(), $pid]);
-        log_activity('update', 'personnel', $pid, 'changed active status of personnel #' . $pid);
-        flash('success', 'Updated.');
+    if ($action === 'toggle' && ($p = store()->get('personnel', id_param($_POST, 'id')))) {
+        store()->update('personnel', $p['id'], ['active' => (int)$p['active'] === 1 ? 0 : 1, 'updated_at' => now()]);
+        log_activity('update', 'personnel', $p['id'], ((int)$p['active'] === 1 ? 'deactivated ' : 'reactivated ') . $p['full_name']);
+        flash('success', 'Updated ' . $p['full_name'] . '.');
         redirect('personnel.php' . qs());
     }
 
     if ($action === 'delete') {
         require_role('admin');
-        $pid = int_param($_POST, 'id');
-        $st = db()->prepare('SELECT COUNT(*) FROM submissions WHERE personnel_id = ?');
-        $st->execute([$pid]);
-        if ((int)$st->fetchColumn() > 0) {
-            flash('error', 'This person has IPCR records, so they cannot be deleted. Mark them inactive instead.');
-        } else {
-            $st = db()->prepare('SELECT full_name FROM personnel WHERE id = ?');
-            $st->execute([$pid]);
-            $name = (string)$st->fetchColumn();
-            db()->prepare('DELETE FROM personnel WHERE id = ?')->execute([$pid]);
-            log_activity('delete', 'personnel', $pid, 'deleted personnel ' . $name);
-            flash('success', 'Deleted ' . $name . '.');
+        if ($p = store()->get('personnel', id_param($_POST, 'id'))) {
+            if (store()->all('submissions', ['personnel_id' => $p['id']])) {
+                flash('error', 'This person has IPCR records, so they cannot be deleted. Mark them inactive instead.');
+            } else {
+                store()->delete('personnel', $p['id']);
+                log_activity('delete', 'personnel', $p['id'], 'deleted personnel ' . $p['full_name']);
+                flash('success', 'Deleted ' . $p['full_name'] . '.');
+            }
         }
         redirect('personnel.php');
     }
@@ -138,25 +134,30 @@ if (is_post()) {
             redirect('personnel.php');
         }
         $added = $skipped = 0;
-        $exists = db()->prepare('SELECT id FROM personnel WHERE LOWER(full_name) = ?');
-        $ins = db()->prepare('INSERT INTO personnel (full_name, municipality_id, team_id, position_id, active, created_at, updated_at) VALUES (?,?,?,?,1,?,?)');
-        db()->beginTransaction();
+        $seen = [];
+        foreach (personnel_by_id() as $p) {
+            $seen[mb_strtolower($p['full_name'])] = true;
+        }
         while (($row = fgetcsv($fh, 0, ',', '"', '')) !== false) {
             $name = normalize_name((string)($row[$idx['name']] ?? ''));
             if ($name === '') {
                 continue;
             }
-            $exists->execute([mb_strtolower($name)]);
-            if ($exists->fetchColumn()) {
+            if (isset($seen[mb_strtolower($name)])) {
                 $skipped++;
                 continue;
             }
+            $seen[mb_strtolower($name)] = true;
             $get = fn($k) => $idx[$k] === false ? '' : (string)($row[$idx[$k]] ?? '');
-            $ins->execute([$name, lookup_id('municipality', $get('mun'), true), lookup_id('team', $get('team'), true),
-                lookup_id('position', $get('pos'), true), now(), now()]);
+            store()->create('personnel', [
+                'full_name' => $name,
+                'municipality_id' => lookup_id('municipality', $get('mun'), true),
+                'team_id' => lookup_id('team', $get('team'), true),
+                'position_id' => lookup_id('position', $get('pos'), true),
+                'active' => 1, 'created_at' => now(), 'updated_at' => now(),
+            ]);
             $added++;
         }
-        db()->commit();
         fclose($fh);
         log_activity('import', 'personnel', null, "imported personnel CSV: $added added, $skipped skipped");
         flash('success', "Imported $added personnel." . ($skipped ? " Skipped $skipped already on the list." : ''));
@@ -165,13 +166,13 @@ if (is_post()) {
 }
 
 $q = mb_strtolower(trim((string)($_GET['q'] ?? '')));
-$fm = int_param($_GET, 'municipality_id');
-$ft = int_param($_GET, 'team_id');
+$fm = id_param($_GET, 'municipality_id');
+$ft = id_param($_GET, 'team_id');
 $showInactive = !empty($_GET['inactive']);
 $list = array_filter(personnel_list(!$showInactive), function ($p) use ($q, $fm, $ft) {
     return ($q === '' || str_contains(mb_strtolower($p['full_name']), $q))
-        && (!$fm || (int)$p['municipality_id'] === $fm)
-        && (!$ft || (int)$p['team_id'] === $ft);
+        && (!$fm || ($p['municipality_id'] ?? null) === $fm)
+        && (!$ft || ($p['team_id'] ?? null) === $ft);
 });
 
 render_header('Personnel');

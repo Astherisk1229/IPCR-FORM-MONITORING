@@ -2,7 +2,7 @@
 require __DIR__ . '/includes/bootstrap.php';
 require_login();
 
-$period = ($pid = int_param($_GET, 'period_id')) ? period($pid) : null;
+$period = period(id_param($_GET, 'period_id'));
 $period = $period ?? current_period();
 
 render_header('Dashboard');
@@ -21,8 +21,8 @@ $byTeam = summarize($rows, 'team');
 $missing = array_values(array_filter($rows, fn($r) => !$r['date_submitted']));
 $daysLeft = (int)floor((strtotime($period['deadline']) - strtotime(today())) / 86400);
 
-$recent = db()->query('SELECT a.*, u.full_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
-    WHERE a.entity = \'submission\' ORDER BY a.id DESC LIMIT 8')->fetchAll();
+$recent = array_values(array_filter(store()->all('activity_log', [], 'created_at', 'desc', 60), fn($a) => $a['entity'] === 'submission'));
+$recent = array_slice($recent, 0, 8);
 ?>
 <div class="page-head">
   <div>
@@ -126,7 +126,7 @@ $recent = db()->query('SELECT a.*, u.full_name FROM activity_log a LEFT JOIN use
     <?php if (!$recent): ?><p class="muted">Nothing encoded yet.</p><?php else: ?>
     <ul class="timeline">
       <?php foreach ($recent as $a): ?>
-        <li><span class="when"><?= e(fmt_datetime($a['created_at'])) ?></span> <strong><?= e($a['full_name'] ?? 'System') ?></strong> <?= e($a['details']) ?></li>
+        <li><span class="when"><?= e(fmt_datetime($a['created_at'])) ?></span> <strong><?= e($a['user_name'] ?? 'System') ?></strong> <?= e($a['details']) ?></li>
       <?php endforeach; ?>
     </ul>
     <?php endif; ?>

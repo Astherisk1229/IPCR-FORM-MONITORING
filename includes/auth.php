@@ -18,9 +18,8 @@ function current_user(): ?array
     }
     $user = null;
     if (!empty($_SESSION['uid'])) {
-        $st = db()->prepare('SELECT * FROM users WHERE id = ? AND active = 1');
-        $st->execute([$_SESSION['uid']]);
-        $user = $st->fetch() ?: null;
+        $u = store()->get('users', (string)$_SESSION['uid']);
+        $user = $u && (int)$u['active'] === 1 ? $u : null;
     }
     return $user;
 }
@@ -65,9 +64,7 @@ function attempt_login(string $username, string $password): ?string
     if (count($_SESSION['login_fail']) >= 5) {
         return 'Too many failed attempts. Wait 5 minutes and try again.';
     }
-    $st = db()->prepare('SELECT * FROM users WHERE username = ?');
-    $st->execute([$username]);
-    $u = $st->fetch();
+    $u = store()->first('users', ['username' => strtolower($username)]);
     if (!$u || !password_verify($password, $u['password_hash'])) {
         $_SESSION['login_fail'][] = $now;
         return 'Wrong username or password.';
@@ -76,10 +73,9 @@ function attempt_login(string $username, string $password): ?string
         return 'This account is deactivated. Ask the administrator.';
     }
     session_regenerate_id(true);
-    $_SESSION['uid'] = (int)$u['id'];
+    $_SESSION['uid'] = $u['id'];
     unset($_SESSION['login_fail']);
-    db()->prepare('UPDATE users SET last_login = ? WHERE id = ?')->execute([now(), $u['id']]);
-    $st = db()->prepare('INSERT INTO activity_log (user_id, action, entity, entity_id, details, created_at) VALUES (?,?,?,?,?,?)');
-    $st->execute([$u['id'], 'login', 'user', $u['id'], 'Signed in', now()]);
+    store()->update('users', $u['id'], ['last_login' => now()]);
+    log_activity('login', 'user', $u['id'], 'Signed in', $u);
     return null;
 }

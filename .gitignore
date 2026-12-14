@@ -1,3 +1,5 @@
 config.local.php
 data/*.sqlite
 data/*.sqlite-*
+data/service-account.json
+*.json.key

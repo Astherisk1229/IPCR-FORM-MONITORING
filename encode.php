@@ -2,23 +2,17 @@
 require __DIR__ . '/includes/bootstrap.php';
 $user = require_role('encoder');
 
-$id = int_param($_GET, 'id');
 $sub = null;
-if ($id) {
-    $st = db()->prepare('SELECT s.*, p.full_name FROM submissions s JOIN personnel p ON p.id = s.personnel_id WHERE s.id = ?');
-    $st->execute([$id]);
-    $sub = $st->fetch();
+if ($id = id_param($_GET, 'id')) {
+    $sub = store()->get('submissions', $id);
     if (!$sub) {
         flash('error', 'That record no longer exists.');
         redirect('submissions.php');
     }
 }
 
-$personnel = personnel_list(false);
-$byId = [];
-foreach ($personnel as $p) {
-    $byId[(int)$p['id']] = $p;
-}
+$byId = personnel_by_id();
+$personnel = array_values($byId);
 $periods = periods();
 if (!$periods) {
     flash('warning', 'Add a rating period first.');
@@ -27,16 +21,16 @@ if (!$periods) {
 
 $cur = current_period();
 $form = $sub ?? [
-    'personnel_id'    => int_param($_GET, 'personnel_id'),
-    'period_id'       => int_param($_GET, 'period_id') ?? ($_SESSION['last_period'] ?? $cur['id']),
+    'personnel_id'    => id_param($_GET, 'personnel_id'),
+    'period_id'       => id_param($_GET, 'period_id') ?? ($_SESSION['last_period'] ?? $cur['id']),
     'date_submitted'  => today(),
     'municipality_id' => null, 'team_id' => null, 'position_id' => null, 'remarks' => '',
 ];
 if (!$sub && $form['personnel_id'] && isset($byId[$form['personnel_id']])) {
     $p = $byId[$form['personnel_id']];
-    $form['municipality_id'] = $p['municipality_id'];
-    $form['team_id'] = $p['team_id'];
-    $form['position_id'] = $p['position_id'];
+    $form['municipality_id'] = $p['municipality_id'] ?? null;
+    $form['team_id'] = $p['team_id'] ?? null;
+    $form['position_id'] = $p['position_id'] ?? null;
 }
 
 $errors = [];
@@ -44,28 +38,28 @@ $duplicate = null;
 if (is_post()) {
     csrf_check();
     $form = [
-        'personnel_id'    => int_param($_POST, 'personnel_id'),
-        'period_id'       => int_param($_POST, 'period_id'),
+        'personnel_id'    => id_param($_POST, 'personnel_id'),
+        'period_id'       => id_param($_POST, 'period_id'),
         'date_submitted'  => (string)($_POST['date_submitted'] ?? ''),
-        'municipality_id' => int_param($_POST, 'municipality_id'),
-        'team_id'         => int_param($_POST, 'team_id'),
-        'position_id'     => int_param($_POST, 'position_id'),
+        'municipality_id' => id_param($_POST, 'municipality_id'),
+        'team_id'         => id_param($_POST, 'team_id'),
+        'position_id'     => id_param($_POST, 'position_id'),
         'remarks'         => trim((string)($_POST['remarks'] ?? '')),
     ];
     // The name box may have been typed without picking from the list: match "Name … #id" or an exact name.
     if (!$form['personnel_id']) {
         $typed = normalize_name((string)($_POST['personnel_name'] ?? ''));
-        if (preg_match('/#(\d+)\)?$/', $typed, $m) && isset($byId[(int)$m[1]])) {
-            $form['personnel_id'] = (int)$m[1];
+        if (preg_match('/#([A-Za-z0-9_-]+)$/', $typed, $m) && isset($byId[$m[1]])) {
+            $form['personnel_id'] = $m[1];
         } else {
             $hits = array_filter($personnel, fn($p) => strcasecmp($p['full_name'], $typed) === 0);
             if (count($hits) === 1) {
-                $form['personnel_id'] = (int)array_values($hits)[0]['id'];
+                $form['personnel_id'] = array_values($hits)[0]['id'];
             }
         }
     }
-    $person = $byId[$form['personnel_id'] ?? 0] ?? null;
-    $period = $form['period_id'] ? period($form['period_id']) : null;
+    $person = $byId[$form['personnel_id'] ?? ''] ?? null;
+    $period = period($form['period_id']);
 
     if (!$person) {
         $errors[] = 'Choose the employee from the master list. If the name is not there, add them under Personnel first.';
@@ -81,58 +75,84 @@ if (is_post()) {
     if ($person && $period) {
         $duplicate = find_existing_submission($person['id'], $period['id'], $sub['id'] ?? null);
         if ($duplicate) {
-            $errors[] = sprintf('Duplicate: %s already has an IPCR for %s (%s, received %s). Edit that record instead.',
-                $person['full_name'], $period['label'], $duplicate['tracking_no'], fmt_date($duplicate['date_submitted']));
+            $errors[] = duplicate_message($person, $period, $duplicate);
         }
     }
 
     if (!$errors) {
-        $vals = [
-            $person['id'], $period['id'],
-            $form['municipality_id'] ?: $person['municipality_id'],
-            $form['team_id'] ?: $person['team_id'],
-            $form['position_id'] ?: $person['position_id'],
-            $form['date_submitted'], $form['remarks'] !== '' ? $form['remarks'] : null,
+        $data = [
+            'personnel_id'    => $person['id'],
+            'period_id'       => $period['id'],
+            'municipality_id' => $form['municipality_id'] ?: ($person['municipality_id'] ?? null),
+            'team_id'         => $form['team_id'] ?: ($person['team_id'] ?? null),
+            'position_id'     => $form['position_id'] ?: ($person['position_id'] ?? null),
+            'date_submitted'  => $form['date_submitted'],
+            'remarks'         => $form['remarks'] !== '' ? $form['remarks'] : null,
+            'updated_by'      => $user['id'],
+            'updated_at'      => now(),
         ];
         $status = status_of($form['date_submitted'], $period['deadline']);
+        $newId = submission_id($person['id'], $period['id']);
+
         if ($sub) {
-            db()->prepare('UPDATE submissions SET personnel_id=?, period_id=?, municipality_id=?, team_id=?, position_id=?,
-                date_submitted=?, remarks=?, updated_by=?, updated_at=? WHERE id=?')
-                ->execute(array_merge($vals, [$user['id'], now(), $sub['id']]));
-            $newVals = array_combine(['personnel_id', 'period_id', 'municipality_id', 'team_id', 'position_id', 'date_submitted', 'remarks'], $vals);
             $labels = ['personnel_id' => 'employee', 'period_id' => 'period', 'municipality_id' => 'municipality', 'team_id' => 'team',
                 'position_id' => 'position', 'date_submitted' => 'date submitted', 'remarks' => 'remarks'];
             $changes = [];
             foreach ($labels as $k => $lbl) {
-                if ((string)$sub[$k] !== (string)$newVals[$k]) {
-                    $changes[] = $lbl . ($k === 'date_submitted' ? ' ' . $sub[$k] . ' → ' . $newVals[$k] : '');
+                if ((string)($sub[$k] ?? '') !== (string)($data[$k] ?? '')) {
+                    $changes[] = $lbl . ($k === 'date_submitted' ? ' ' . $sub[$k] . ' → ' . $data[$k] : '');
                 }
             }
-            log_activity('update', 'submission', (int)$sub['id'], sprintf('updated %s (%s)%s', $sub['tracking_no'], $person['full_name'],
+            try {
+                if ($newId === $sub['id']) {
+                    store()->update('submissions', $sub['id'], $data);
+                } else {
+                    // Employee or period changed: the record moves to its new key.
+                    $keep = array_intersect_key($sub, array_flip(['tracking_no', 'encoded_by', 'created_at']));
+                    store()->create('submissions', $keep + $data, $newId);
+                    store()->delete('submissions', $sub['id']);
+                }
+            } catch (DuplicateDocument $e) {
+                flash('error', 'Duplicate: that employee already has a record for that period.');
+                redirect('encode.php?id=' . $sub['id']);
+            }
+            log_activity('update', 'submission', $newId, sprintf('updated %s (%s)%s', $sub['tracking_no'], $person['full_name'],
                 $changes ? ': changed ' . implode(', ', $changes) : ''));
             flash('success', sprintf('Saved %s. Status: %s.', $sub['tracking_no'], $status));
             redirect('submissions.php');
         }
-        db()->prepare('INSERT INTO submissions (personnel_id, period_id, municipality_id, team_id, position_id, date_submitted, remarks,
-            encoded_by, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute(array_merge($vals, [$user['id'], $user['id'], now(), now()]));
-        $newId = (int)db()->lastInsertId();
-        $tracking = sprintf('IPCR-%s-%05d', substr($form['date_submitted'], 0, 4), $newId);
-        db()->prepare('UPDATE submissions SET tracking_no = ? WHERE id = ?')->execute([$tracking, $newId]);
-        log_activity('create', 'submission', $newId, sprintf('received %s from %s for %s, %s', $tracking, $person['full_name'], $period['label'], $status));
-        $_SESSION['last_period'] = $period['id'];
-        flash('success', sprintf('Received IPCR of %s for %s. Tracking no. %s, status %s.', $person['full_name'], $period['label'], $tracking, $status));
-        redirect('encode.php');
+
+        $seq = store()->increment('counters', 'submissions', 'value');
+        $tracking = sprintf('IPCR-%s-%05d', substr($form['date_submitted'], 0, 4), $seq);
+        try {
+            store()->create('submissions', $data + ['tracking_no' => $tracking, 'encoded_by' => $user['id'], 'created_at' => now()], $newId);
+        } catch (DuplicateDocument $e) {
+            // Someone else logged the same person and period a moment ago.
+            $duplicate = find_existing_submission($person['id'], $period['id']);
+            $errors[] = duplicate_message($person, $period, $duplicate ?? []);
+        }
+        if (!$errors) {
+            log_activity('create', 'submission', $newId, sprintf('received %s from %s for %s, %s', $tracking, $person['full_name'], $period['label'], $status));
+            $_SESSION['last_period'] = $period['id'];
+            flash('success', sprintf('Received IPCR of %s for %s. Tracking no. %s, status %s.', $person['full_name'], $period['label'], $tracking, $status));
+            redirect('encode.php');
+        }
     }
+}
+
+function duplicate_message(array $person, array $period, array $dup): string
+{
+    return sprintf('Duplicate: %s already has an IPCR for %s (%s, received %s). Edit that record instead.',
+        $person['full_name'], $period['label'], $dup['tracking_no'] ?? '', fmt_date($dup['date_submitted'] ?? null));
 }
 
 $sameName = null;
 if (!$duplicate && !empty($form['personnel_id']) && !empty($form['period_id']) && isset($byId[$form['personnel_id']])) {
-    $sameName = find_same_name_submission($byId[$form['personnel_id']]['full_name'], (int)$form['period_id'], (int)$form['personnel_id']);
+    $sameName = find_same_name_submission($byId[$form['personnel_id']]['full_name'], $form['period_id'], $form['personnel_id']);
 }
 
-$label = fn($p) => sprintf('%s (%s · %s) #%d', $p['full_name'], $p['municipality'] ?: 'no municipality', $p['position'] ?: 'no position', $p['id']);
-$selected = $byId[$form['personnel_id'] ?? 0] ?? null;
+$label = fn($p) => sprintf('%s (%s · %s) #%s', $p['full_name'], $p['municipality'] ?: 'no municipality', $p['position'] ?: 'no position', $p['id']);
+$selected = $byId[$form['personnel_id'] ?? ''] ?? null;
 
 render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
 ?>
@@ -159,8 +179,8 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
     <small class="hint">Not on the list? <a href="personnel.php?new=1">Add personnel</a> first.</small>
   </label>
   <datalist id="personnel-options">
-    <?php foreach ($personnel as $p): if ((int)$p['active'] !== 1 && (int)$p['id'] !== (int)($form['personnel_id'] ?? 0)) continue; ?>
-      <option value="<?= e($label($p)) ?>" data-id="<?= $p['id'] ?>" data-municipality="<?= e($p['municipality_id']) ?>" data-team="<?= e($p['team_id']) ?>" data-position="<?= e($p['position_id']) ?>"></option>
+    <?php foreach ($personnel as $p): if ((int)$p['active'] !== 1 && $p['id'] !== ($form['personnel_id'] ?? null)) continue; ?>
+      <option value="<?= e($label($p)) ?>" data-id="<?= $p['id'] ?>" data-municipality="<?= e($p['municipality_id'] ?? '') ?>" data-team="<?= e($p['team_id'] ?? '') ?>" data-position="<?= e($p['position_id'] ?? '') ?>"></option>
     <?php endforeach; ?>
   </datalist>
 
@@ -176,7 +196,7 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
   <label><span>Rating period <span class="req">*</span></span>
     <select name="period_id" id="period_id" required>
       <?php foreach ($periods as $pr): ?>
-        <option value="<?= $pr['id'] ?>" data-deadline="<?= e($pr['deadline']) ?>"<?= (int)$pr['id'] === (int)$form['period_id'] ? ' selected' : '' ?>>
+        <option value="<?= $pr['id'] ?>" data-deadline="<?= e($pr['deadline']) ?>"<?= $pr['id'] === $form['period_id'] ? ' selected' : '' ?>>
           <?= e($pr['label']) ?> (deadline <?= e(fmt_date($pr['deadline'])) ?>)
         </option>
       <?php endforeach; ?>

@@ -3,38 +3,26 @@ require __DIR__ . '/includes/bootstrap.php';
 require_login();
 
 $entity = (string)($_GET['entity'] ?? '');
-$userId = int_param($_GET, 'user_id');
+$userId = id_param($_GET, 'user_id');
 $from = is_valid_date($_GET['from'] ?? '') ? $_GET['from'] : '';
 $to = is_valid_date($_GET['to'] ?? '') ? $_GET['to'] : '';
 $page = max(1, int_param($_GET, 'page') ?? 1);
 $size = 100;
+const LOG_WINDOW = 5000; // newest entries searched; older ones are kept but not listed here
 
-$where = ['1=1'];
-$args = [];
-if (in_array($entity, ['submission', 'personnel', 'period', 'user', 'list'], true)) {
-    $where[] = 'a.entity = ?';
-    $args[] = $entity;
+$logs = array_values(array_filter(store()->all('activity_log', [], 'created_at', 'desc', LOG_WINDOW), function ($l) use ($entity, $userId, $from, $to) {
+    return (!in_array($entity, ['submission', 'personnel', 'period', 'user', 'list'], true) || $l['entity'] === $entity)
+        && (!$userId || ($l['user_id'] ?? null) === $userId)
+        && (!$from || $l['created_at'] >= $from . ' 00:00:00')
+        && (!$to || $l['created_at'] <= $to . ' 23:59:59');
+}));
+$total = count($logs);
+$logs = array_slice($logs, ($page - 1) * $size, $size);
+$users = store()->all('users');
+foreach ($users as &$u) {
+    $u['name'] = $u['full_name'];
 }
-if ($userId) {
-    $where[] = 'a.user_id = ?';
-    $args[] = $userId;
-}
-if ($from) {
-    $where[] = 'a.created_at >= ?';
-    $args[] = $from . ' 00:00:00';
-}
-if ($to) {
-    $where[] = 'a.created_at <= ?';
-    $args[] = $to . ' 23:59:59';
-}
-$sqlWhere = implode(' AND ', $where);
-$st = db()->prepare("SELECT COUNT(*) FROM activity_log a WHERE $sqlWhere");
-$st->execute($args);
-$total = (int)$st->fetchColumn();
-$st = db()->prepare("SELECT a.*, u.full_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $sqlWhere ORDER BY a.id DESC LIMIT $size OFFSET " . (($page - 1) * $size));
-$st->execute($args);
-$logs = $st->fetchAll();
-$users = db()->query('SELECT id, full_name AS name FROM users ORDER BY full_name')->fetchAll();
+unset($u);
 
 render_header('Activity log');
 ?>
@@ -59,7 +47,7 @@ render_header('Activity log');
     <thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
     <tbody>
     <?php foreach ($logs as $l): ?>
-      <tr><td class="nowrap"><?= e(fmt_datetime($l['created_at'])) ?></td><td><?= e($l['full_name'] ?? 'System') ?></td>
+      <tr><td class="nowrap"><?= e(fmt_datetime($l['created_at'])) ?></td><td><?= e($l['user_name'] ?? 'System') ?></td>
         <td><span class="tag tag-<?= e($l['action']) ?>"><?= e(ucfirst($l['action'])) ?></span></td><td class="wrap"><?= e($l['details']) ?></td></tr>
     <?php endforeach; ?>
     </tbody>

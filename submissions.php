@@ -5,11 +5,10 @@ require_login();
 if (is_post() && ($_POST['action'] ?? '') === 'delete') {
     require_role('admin');
     csrf_check();
-    $id = int_param($_POST, 'id');
-    $st = db()->prepare('SELECT s.tracking_no, p.full_name FROM submissions s JOIN personnel p ON p.id = s.personnel_id WHERE s.id = ?');
-    $st->execute([$id]);
-    if ($row = $st->fetch()) {
-        db()->prepare('DELETE FROM submissions WHERE id = ?')->execute([$id]);
+    $id = id_param($_POST, 'id');
+    if ($id && ($row = store()->get('submissions', $id))) {
+        $row['full_name'] = personnel_by_id()[$row['personnel_id']]['full_name'] ?? '';
+        store()->delete('submissions', $id);
         log_activity('delete', 'submission', $id, sprintf('deleted %s (%s)', $row['tracking_no'], $row['full_name']));
         flash('success', 'Deleted ' . $row['tracking_no'] . '. The employee is back to Pending for that period.');
     }
