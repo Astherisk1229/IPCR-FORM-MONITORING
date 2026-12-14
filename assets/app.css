@@ -66,6 +66,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(31,111,67,.3
 .hint { font-weight: 400; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.25rem; }
 .form-grid .span-2 { grid-column: 1 / -1; }
+.push-right { margin-left: auto; }
+.override summary { cursor: pointer; font-size: .9rem; padding: .25rem 0; }
+.override .inner { margin-top: .75rem; }
 .form-actions { display: flex; gap: .5rem; align-items: center; }
 .stack { display: flex; flex-direction: column; gap: .9rem; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
@@ -108,7 +111,7 @@ tr.inactive td, li.inactive { opacity: .55; }
 .tag { font-size: .75rem; font-weight: 700; border-radius: 4px; padding: .05rem .4rem; background: #eceff1; }
 .tag-create { background: #dcf2e4; } .tag-delete { background: #fbdcd8; } .tag-update { background: #e3edf8; } .tag-export, .tag-import { background: #f3e8fd; }
 
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: .9rem 1rem; display: flex; flex-direction: column; text-decoration: none; color: inherit; border-top: 4px solid var(--green); }
 .kpi-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
 .kpi-value { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
@@ -160,3 +163,8 @@ a.kpi:hover { box-shadow: 0 2px 8px rgba(16,24,40,.12); }
 .table td { white-space: nowrap; }
 .table td.wrap { white-space: normal; min-width: 180px; }
 .grid-2 > .card { overflow-x: auto; }
+
+/* Settings tabs */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; flex-wrap: wrap; }
+.tabs a { padding: .55rem .9rem; text-decoration: none; color: inherit; border-bottom: 3px solid transparent; margin-bottom: -1px; font-weight: 500; }
+.tabs a.active { border-bottom-color: var(--green); font-weight: 600; }

@@ -11,7 +11,7 @@ function read_filters(array $src): array
         'team_id'         => id_param($src, 'team_id'),
         'position_id'     => id_param($src, 'position_id'),
         'period_id'       => id_param($src, 'period_id'),
-        'status'          => in_array($status, STATUSES, true) ? $status : '',
+        'status'          => in_array($status, [...STATUSES, NOT_SUBMITTED], true) ? $status : '',
     ];
 }
 
@@ -164,7 +164,8 @@ function compliance_rows(array $period, array $f = []): array
                 continue 2;
             }
         }
-        if (!empty($f['status']) && $r['status'] !== $f['status']) {
+        if (!empty($f['status']) && $r['status'] !== $f['status']
+            && !($f['status'] === NOT_SUBMITTED && !$r['date_submitted'])) {
             continue;
         }
         $out[] = $r;
@@ -179,7 +180,7 @@ function summarize(array $rows, string $key): array
     foreach ($rows as $r) {
         $name = $r[$key] !== '' ? $r[$key] : '(Not set)';
         $g = &$groups[$name];
-        $g = $g ?? ['name' => $name, 'total' => 0, 'submitted' => 0, 'On-Time' => 0, 'Late' => 0, 'Pending' => 0, 'Overdue' => 0];
+        $g = $g ?? ['name' => $name, 'id' => $r[$key . '_id'] ?? null, 'total' => 0, 'submitted' => 0, 'On-Time' => 0, 'Late' => 0, 'Pending' => 0, 'Overdue' => 0];
         $g['total']++;
         $g[$r['status']]++;
         if ($r['date_submitted']) {

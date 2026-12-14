@@ -89,6 +89,7 @@ foreach (store()->all('submissions') as $s) {
 }
 
 render_header('Rating periods');
+render_settings_tabs();
 ?>
 <div class="page-head">
   <div>

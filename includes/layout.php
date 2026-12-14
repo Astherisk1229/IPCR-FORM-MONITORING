@@ -4,25 +4,16 @@ declare(strict_types=1);
 /** Sidebar sections: [heading, [[href, label, icon, minimum role], ...]] */
 function nav_sections(): array
 {
+    $settingsIcon = 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.32.6.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.26.42.5.42h3.84c.25 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z';
     $sections = [
-        ['Monitoring', [
+        ['', [
             ['index.php', 'Dashboard', 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z', 'viewer'],
             ['encode.php', 'Encode IPCR', 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z', 'encoder'],
-            ['submissions.php', 'Submissions', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z', 'viewer'],
-            ['compliance.php', 'Compliance', 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z', 'viewer'],
-        ]],
-        ['Records', [
+            ['tracker.php', 'IPCR Tracker', 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z', 'viewer'],
             ['personnel.php', 'Personnel', 'M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z', 'viewer'],
-            ['activity.php', 'Activity Log', 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z', 'viewer'],
-        ]],
-        ['Settings', [
-            ['periods.php', 'Rating Periods', 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14v11z', 'admin'],
-            ['lists.php', 'Lists', 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z', 'admin'],
+            [can('admin') ? 'periods.php' : 'activity.php', 'Settings', $settingsIcon, 'viewer'],
         ]],
     ];
-    if (login_enabled()) {
-        $sections[2][1][] = ['users.php', 'Users', 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z', 'admin'];
-    }
     foreach ($sections as &$sec) {
         $sec[1] = array_values(array_filter($sec[1], fn($i) => can($i[3])));
     }
@@ -53,9 +44,10 @@ function render_header(string $title): void
   <a class="brand" href="index.php"><span class="logo">IPCR</span><span class="brand-text"><?= e(cfg('app_name')) ?><small><?= e(cfg('office_name')) ?></small></span></a>
   <nav class="sidenav" aria-label="Main">
     <?php foreach (nav_sections() as [$heading, $items]): ?>
-      <div class="nav-heading"><?= e($heading) ?></div>
+      <?php if ($heading !== ''): ?><div class="nav-heading"><?= e($heading) ?></div><?php endif; ?>
       <?php foreach ($items as [$href, $label, $icon]): ?>
-        <a href="<?= e($href) ?>"<?= $page === $href ? ' class="active" aria-current="page"' : '' ?>>
+        <?php $on = $page === $href || ($label === 'Settings' && in_array($page, ['periods.php', 'lists.php', 'activity.php', 'users.php'], true)); ?>
+        <a href="<?= e($href) ?>"<?= $on ? ' class="active" aria-current="page"' : '' ?>>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="<?= $icon ?>"/></svg><?= e($label) ?>
         </a>
       <?php endforeach; ?>
@@ -89,19 +81,21 @@ function render_footer(): void
 <?php
 }
 
-/** Filter bar used by Submissions and Compliance. */
-function render_filters(array $f, bool $withPeriod = true, bool $periodRequired = false): void
+/** Filter bar of the IPCR Tracker. $allPeriods: the "All periods" view, which lists received forms only. */
+function render_filters(array $f, bool $allPeriods): void
 {
+    $statuses = $allPeriods ? ['On-Time', 'Late'] : [NOT_SUBMITTED, 'On-Time', 'Late', 'Pending', 'Overdue'];
     ?>
 <form method="get" class="filters" data-autosubmit>
   <label class="grow">Search name or tracking no.
     <input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="e.g. Dela Cruz or IPCR-2026-00012">
   </label>
-  <?php if ($withPeriod): ?>
   <label>Rating period
-    <select name="period_id"><?= options(periods(), $f['period_id'], $periodRequired ? '' : 'All periods') ?></select>
+    <select name="period_id">
+      <?= options(periods(), $allPeriods ? null : $f['period_id']) ?>
+      <option value="<?= ALL_PERIODS ?>"<?= $allPeriods ? ' selected' : '' ?>>All periods (received forms)</option>
+    </select>
   </label>
-  <?php endif; ?>
   <label>Municipality (DARMO)
     <select name="municipality_id"><?= options(lookups('municipality', false), $f['municipality_id'], 'All municipalities') ?></select>
   </label>
@@ -114,17 +108,34 @@ function render_filters(array $f, bool $withPeriod = true, bool $periodRequired 
   <label>Status
     <select name="status">
       <option value="">All statuses</option>
-      <?php foreach (STATUSES as $s): ?>
+      <?php foreach ($statuses as $s): ?>
         <option<?= $f['status'] === $s ? ' selected' : '' ?>><?= e($s) ?></option>
       <?php endforeach; ?>
     </select>
   </label>
   <div class="filter-actions">
-    <button type="submit" class="btn">Apply</button>
+    <button type="submit" class="btn btn-secondary">Search</button>
     <a class="btn btn-link" href="?">Clear</a>
   </div>
 </form>
 <?php
+}
+
+/** Tabs across the top of the Settings pages. */
+function render_settings_tabs(): void
+{
+    $page = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    $tabs = array_filter(array_filter([
+        ['periods.php', 'Rating periods', 'admin'],
+        ['lists.php', 'Dropdown lists', 'admin'],
+        ['activity.php', 'Activity log', 'viewer'],
+        login_enabled() ? ['users.php', 'Users', 'admin'] : null,
+    ]), fn($t) => can($t[2]));
+    echo '<nav class="tabs" aria-label="Settings">';
+    foreach ($tabs as [$href, $label]) {
+        echo '<a href="' . e($href) . '"' . ($page === $href ? ' class="active" aria-current="page"' : '') . '>' . e($label) . '</a>';
+    }
+    echo '</nav>';
 }
 
 function render_export_buttons(string $view): void

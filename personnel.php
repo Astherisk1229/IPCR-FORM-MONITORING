@@ -206,6 +206,10 @@ render_header('Personnel');
     <button class="btn" type="submit">Save</button>
     <?php if (!$editing): ?><button class="btn btn-secondary" type="submit" name="and_encode" value="1">Save and encode IPCR</button><?php endif; ?>
     <a class="btn btn-link" href="personnel.php">Cancel</a>
+    <?php if (!empty($editing['id']) && can('admin')): ?>
+      <button class="linklike danger push-right" type="submit" name="action" value="delete" formnovalidate
+              data-confirm="Delete <?= e($form['full_name']) ?> from the master list? People with IPCR records cannot be deleted; untick Active instead.">Delete</button>
+    <?php endif; ?>
   </div>
 </form>
 <?php endif; ?>
@@ -230,14 +234,7 @@ render_header('Personnel');
         <td><?= (int)$p['active'] ? 'Active' : 'Inactive' ?></td>
         <?php if (can('encoder')): ?>
         <td class="actions">
-          <a href="encode.php?personnel_id=<?= $p['id'] ?>">Encode</a>
           <a href="personnel.php?id=<?= $p['id'] ?>">Edit</a>
-          <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="linklike" type="submit"><?= (int)$p['active'] ? 'Deactivate' : 'Activate' ?></button></form>
-          <?php if (can('admin')): ?>
-          <form method="post" class="inline" data-confirm="Delete <?= e($p['full_name']) ?> from the master list?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="linklike danger" type="submit">Delete</button></form>
-          <?php endif; ?>
         </td>
         <?php endif; ?>
       </tr>
