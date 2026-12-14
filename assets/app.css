@@ -66,6 +66,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(31,111,67,.3
 .hint { font-weight: 400; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.25rem; }
 .form-grid .span-2 { grid-column: 1 / -1; }
+.push-right { margin-left: auto; }
+.override summary { cursor: pointer; font-size: .9rem; padding: .25rem 0; }
+.override .inner { margin-top: .75rem; }
 .form-actions { display: flex; gap: .5rem; align-items: center; }
 .stack { display: flex; flex-direction: column; gap: .9rem; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }

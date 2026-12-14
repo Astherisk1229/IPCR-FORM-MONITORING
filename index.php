@@ -47,7 +47,7 @@ $recent = array_slice($recent, 0, 8);
   <div class="kpi"><span class="kpi-label">Submitted</span><span class="kpi-value"><?= $t['submitted'] ?></span><span class="kpi-sub"><?= $t['pct'] ?>% complete</span></div>
   <a class="kpi kpi-ontime" href="compliance.php?period_id=<?= $period['id'] ?>&status=On-Time"><span class="kpi-label">On-Time</span><span class="kpi-value"><?= $t['On-Time'] ?></span></a>
   <a class="kpi kpi-late" href="compliance.php?period_id=<?= $period['id'] ?>&status=Late"><span class="kpi-label">Late</span><span class="kpi-value"><?= $t['Late'] ?></span></a>
-  <a class="kpi <?= $daysLeft < 0 ? 'kpi-overdue' : 'kpi-pending' ?>" href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= $daysLeft < 0 ? 'Overdue' : 'Pending' ?>">
+  <a class="kpi <?= $daysLeft < 0 ? 'kpi-overdue' : 'kpi-pending' ?>" href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">
     <span class="kpi-label"><?= $daysLeft < 0 ? 'Overdue (not submitted)' : 'Pending' ?></span>
     <span class="kpi-value"><?= $t['Pending'] + $t['Overdue'] ?></span>
   </a>
@@ -72,7 +72,7 @@ $recent = array_slice($recent, 0, 8);
           <td class="num"><?= $g['total'] ?></td>
           <td class="num"><?= $g['On-Time'] ?></td>
           <td class="num"><?= $g['Late'] ?></td>
-          <td class="num"><?= $g['Pending'] + $g['Overdue'] ?></td>
+          <td class="num"><?= notyet_link($g, 'municipality_id', $period) ?></td>
           <td><?= bar($g) ?></td>
         </tr>
       <?php endforeach; ?>
@@ -85,10 +85,10 @@ $recent = array_slice($recent, 0, 8);
     <h2>Completion per FVT team</h2>
     <?php if (!$byTeam): ?><p class="muted">No data yet.</p><?php else: ?>
     <table class="table compact">
-      <thead><tr><th>FVT team</th><th class="num">Submitted</th><th>Completion</th></tr></thead>
+      <thead><tr><th>FVT team</th><th class="num">Submitted</th><th class="num">Not yet</th><th>Completion</th></tr></thead>
       <tbody>
       <?php foreach ($byTeam as $g): ?>
-        <tr><td><?= e($g['name']) ?></td><td class="num"><?= $g['submitted'] ?> / <?= $g['total'] ?></td><td><?= bar($g) ?></td></tr>
+        <tr><td><?= e($g['name']) ?></td><td class="num"><?= $g['submitted'] ?> / <?= $g['total'] ?></td><td class="num"><?= notyet_link($g, 'team_id', $period) ?></td><td><?= bar($g) ?></td></tr>
       <?php endforeach; ?>
       </tbody>
     </table>
@@ -100,7 +100,7 @@ $recent = array_slice($recent, 0, 8);
   <section class="card">
     <div class="card-head">
       <h2>Not yet submitted (<?= count($missing) ?>)</h2>
-      <a href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= $daysLeft < 0 ? 'Overdue' : 'Pending' ?>">See all</a>
+      <a href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">See all</a>
     </div>
     <?php if (!$missing): ?>
       <p class="muted"><?= $t['total'] ? 'Everyone on the master list has submitted for this period.' : 'No personnel on the master list yet.' ?></p>
@@ -134,6 +134,17 @@ $recent = array_slice($recent, 0, 8);
 </div>
 <?php
 render_footer();
+
+/** "Not yet" count that opens the Compliance list of that municipality or team's non-submitters. */
+function notyet_link(array $g, string $key, array $period): string
+{
+    $n = $g['Pending'] + $g['Overdue'];
+    if (!$n || empty($g['id'])) {
+        return (string)$n;
+    }
+    $href = 'compliance.php?' . http_build_query(['period_id' => $period['id'], $key => $g['id'], 'status' => NOT_SUBMITTED]);
+    return '<a href="' . e($href) . '" title="Show who has not submitted">' . $n . '</a>';
+}
 
 function bar(array $g): string
 {

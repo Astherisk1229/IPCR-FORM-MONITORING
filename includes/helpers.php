@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 const STATUSES = ['On-Time', 'Late', 'Pending', 'Overdue'];
+/** Filter value meaning "no form received yet" (Pending or Overdue). */
+const NOT_SUBMITTED = 'Not submitted';
 
 function e($s): string
 {

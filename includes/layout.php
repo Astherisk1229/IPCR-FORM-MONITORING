@@ -90,7 +90,7 @@ function render_footer(): void
 }
 
 /** Filter bar used by Submissions and Compliance. */
-function render_filters(array $f, bool $withPeriod = true, bool $periodRequired = false): void
+function render_filters(array $f, bool $withPeriod = true, bool $periodRequired = false, bool $receivedOnly = false): void
 {
     ?>
 <form method="get" class="filters" data-autosubmit>
@@ -114,7 +114,8 @@ function render_filters(array $f, bool $withPeriod = true, bool $periodRequired 
   <label>Status
     <select name="status">
       <option value="">All statuses</option>
-      <?php foreach (STATUSES as $s): ?>
+      <?php if (!$receivedOnly): ?><option<?= $f['status'] === NOT_SUBMITTED ? ' selected' : '' ?>><?= NOT_SUBMITTED ?></option><?php endif; ?>
+      <?php foreach ($receivedOnly ? ['On-Time', 'Late'] : STATUSES as $s): ?>
         <option<?= $f['status'] === $s ? ' selected' : '' ?>><?= e($s) ?></option>
       <?php endforeach; ?>
     </select>

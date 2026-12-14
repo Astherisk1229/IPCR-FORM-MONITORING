@@ -35,9 +35,9 @@ render_header('Submissions');
   </div>
 </div>
 
-<?php render_filters($f); ?>
+<?php render_filters($f, true, false, true); ?>
 
-<?php if (in_array($f['status'], ['Pending', 'Overdue'], true)): ?>
+<?php if (in_array($f['status'], ['Pending', 'Overdue', NOT_SUBMITTED], true)): ?>
   <div class="alert alert-info">Pending and Overdue mean no form was received yet, so they have no record here. <a href="compliance.php<?= qs(['page' => null, 'sort' => null]) ?>">See them in Compliance</a>.</div>
 <?php endif; ?>
 

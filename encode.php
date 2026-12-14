@@ -49,7 +49,10 @@ if (is_post()) {
     // The name box may have been typed without picking from the list: match "Name … #id" or an exact name.
     if (!$form['personnel_id']) {
         $typed = normalize_name((string)($_POST['personnel_name'] ?? ''));
-        if (preg_match('/#([A-Za-z0-9_-]+)$/', $typed, $m) && isset($byId[$m[1]])) {
+        $byLabel = array_filter($personnel, fn($p) => strcasecmp(personnel_label($p), $typed) === 0);
+        if (count($byLabel) === 1) {
+            $form['personnel_id'] = array_values($byLabel)[0]['id'];
+        } elseif (preg_match('/#([A-Za-z0-9_-]+)$/', $typed, $m) && isset($byId[$m[1]])) {
             $form['personnel_id'] = $m[1];
         } else {
             $hits = array_filter($personnel, fn($p) => strcasecmp($p['full_name'], $typed) === 0);
@@ -140,6 +143,12 @@ if (is_post()) {
     }
 }
 
+/** What the name box shows for a person: enough to tell namesakes apart, without internal ids. */
+function personnel_label(array $p): string
+{
+    return sprintf('%s (%s · %s)', $p['full_name'], $p['municipality'] ?: 'no municipality', $p['position'] ?: 'no position');
+}
+
 function duplicate_message(array $person, array $period, array $dup): string
 {
     return sprintf('Duplicate: %s already has an IPCR for %s (%s, received %s). Edit that record instead.',
@@ -151,7 +160,7 @@ if (!$duplicate && !empty($form['personnel_id']) && !empty($form['period_id']) &
     $sameName = find_same_name_submission($byId[$form['personnel_id']]['full_name'], $form['period_id'], $form['personnel_id']);
 }
 
-$label = fn($p) => sprintf('%s (%s · %s) #%s', $p['full_name'], $p['municipality'] ?: 'no municipality', $p['position'] ?: 'no position', $p['id']);
+$label = 'personnel_label';
 $selected = $byId[$form['personnel_id'] ?? ''] ?? null;
 
 render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
@@ -173,26 +182,31 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
   <input type="hidden" name="personnel_id" id="personnel_id" value="<?= e($form['personnel_id'] ?? '') ?>">
 
   <label class="span-2"><span>Name <span class="req">*</span></span>
-    <input list="personnel-options" name="personnel_name" id="personnel_name" required
+    <input list="personnel-options" name="personnel_name" id="personnel_name" required<?= $sub ? '' : ' autofocus' ?>
            placeholder="Start typing a name from the master list"
            value="<?= e($selected ? $label($selected) : ($_POST['personnel_name'] ?? '')) ?>">
     <small class="hint">Not on the list? <a href="personnel.php?new=1">Add personnel</a> first.</small>
   </label>
   <datalist id="personnel-options">
     <?php foreach ($personnel as $p): if ((int)$p['active'] !== 1 && $p['id'] !== ($form['personnel_id'] ?? null)) continue; ?>
-      <option value="<?= e($label($p)) ?>" data-id="<?= $p['id'] ?>" data-municipality="<?= e($p['municipality_id'] ?? '') ?>" data-team="<?= e($p['team_id'] ?? '') ?>" data-position="<?= e($p['position_id'] ?? '') ?>"></option>
+      <option value="<?= e($label($p)) ?>" data-id="<?= $p['id'] ?>" data-municipality="<?= e($p['municipality_id'] ?? '') ?>" data-team="<?= e($p['team_id'] ?? '') ?>" data-position="<?= e($p['position_id'] ?? '') ?>" data-summary="<?= e(implode(' · ', array_filter([$p['team'] ?? '', $p['municipality'] ?? '', $p['position'] ?? '']))) ?>"></option>
     <?php endforeach; ?>
   </datalist>
 
-  <label>FVT team
-    <select name="team_id" id="team_id"><?= options(lookups('team'), $form['team_id'], '— From master list —') ?></select>
-  </label>
-  <label>Municipality (DARMO)
-    <select name="municipality_id" id="municipality_id"><?= options(lookups('municipality'), $form['municipality_id'], '— From master list —') ?></select>
-  </label>
-  <label>Position
-    <select name="position_id" id="position_id"><?= options(lookups('position'), $form['position_id'], '— From master list —') ?></select>
-  </label>
+  <details class="span-2 override"<?= $sub ? ' open' : '' ?>>
+    <summary>FVT team, municipality and position: <span id="pdetails"><?= $selected ? e(implode(' · ', array_filter([$selected['team'] ?? '', $selected['municipality'] ?? '', $selected['position'] ?? '']))) : 'taken from the master list' ?></span> <span class="muted">(change only if different on this form)</span></summary>
+    <div class="form-grid inner">
+    <label>FVT team
+      <select name="team_id" id="team_id"><?= options(lookups('team'), $form['team_id'], '— From master list —') ?></select>
+    </label>
+    <label>Municipality (DARMO)
+      <select name="municipality_id" id="municipality_id"><?= options(lookups('municipality'), $form['municipality_id'], '— From master list —') ?></select>
+    </label>
+    <label>Position
+      <select name="position_id" id="position_id"><?= options(lookups('position'), $form['position_id'], '— From master list —') ?></select>
+    </label>
+    </div>
+  </details>
   <label><span>Rating period <span class="req">*</span></span>
     <select name="period_id" id="period_id" required>
       <?php foreach ($periods as $pr): ?>

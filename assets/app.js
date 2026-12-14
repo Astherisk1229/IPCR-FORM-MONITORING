@@ -23,6 +23,12 @@
     });
   });
 
+  document.querySelectorAll('button[data-confirm]').forEach(function (b) {
+    b.addEventListener('click', function (ev) {
+      if (!window.confirm(b.getAttribute('data-confirm'))) ev.preventDefault();
+    });
+  });
+
   // Filters apply as soon as a dropdown changes.
   document.querySelectorAll('form[data-autosubmit] select, form[data-autosubmit] input[type=checkbox]').forEach(function (el) {
     el.addEventListener('change', function () { el.form.submit(); });
@@ -55,6 +61,8 @@
         var sel = document.getElementById(p[0]);
         if (sel) sel.value = opt.getAttribute(p[1]) || '';
       });
+      var sum = document.getElementById('pdetails');
+      if (sum) sum.textContent = opt.getAttribute('data-summary') || 'taken from the master list';
     }
     checkDuplicate();
   }
