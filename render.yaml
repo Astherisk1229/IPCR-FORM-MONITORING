@@ -15,6 +15,8 @@ services:
         sync: false          # Render asks for it: the service account key JSON (or its base64)
       - key: ADMIN_INITIAL_PASSWORD
         sync: false          # password of the first "admin" login; you must change it at first sign-in
+      - key: REQUIRE_LOGIN
+        value: "false"     # "true" brings back usernames, passwords and roles
       - key: OFFICE_NAME
         value: Department of Agrarian Reform – Provincial Office
       - key: APP_TIMEZONE

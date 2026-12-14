@@ -21,8 +21,9 @@ not submitted shows as Pending (before the deadline) or Overdue (after it).
   list of non-submitters for the current period, recent encoding activity.
 - **Exports**: Excel (.xlsx) of any filtered list, and a print-ready report (summary per municipality
   and team, personnel list, "Prepared by / Noted by" lines) that saves as PDF from the browser.
-- **User roles**: Administrator (everything), Encoder (encode, edit, maintain personnel),
-  Viewer (look and export).
+- **No sign-in by default**: the app opens straight on the Dashboard, with a left sidebar for navigation.
+  Set `REQUIRE_LOGIN=true` to turn on accounts with roles: Administrator (everything),
+  Encoder (encode, edit, maintain personnel), Viewer (look and export).
 - **Activity log** of every sign-in, encoding, edit, deletion and export, with user and time
   (the page searches the newest 5,000 entries).
 
@@ -69,6 +70,7 @@ and everyone is signed out when it sleeps. The data is safe in Firestore either 
 | `DB_DRIVER`                | `firestore` (default when a project ID is set) or `local`             |
 | `FIREBASE_PROJECT_ID`      | Firebase project ID                                                   |
 | `FIREBASE_SERVICE_ACCOUNT` | Service account key: the JSON itself, its base64, or a path to the file |
+| `REQUIRE_LOGIN`            | `false` (default): no sign-in, the app opens on the Dashboard with full access. `true`: usernames, passwords and roles |
 | `ADMIN_INITIAL_PASSWORD`   | Password of the first `admin` account (default `admin123`)            |
 | `OFFICE_NAME`              | Office name on reports and the sign-in page                           |
 | `APP_TIMEZONE`             | Default `Asia/Manila`                                                 |

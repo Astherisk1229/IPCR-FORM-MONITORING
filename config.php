@@ -19,6 +19,9 @@ return [
         'emulator_host'      => $env('FIRESTORE_EMULATOR_HOST'),
         'local_path'         => $env('LOCAL_DB_PATH', __DIR__ . '/data/ipcr.sqlite'),
     ],
+    // true: people sign in with username/password and roles apply.
+    // false (default): no sign-in; everyone opens the app straight away with full access.
+    'require_login' => filter_var($env('REQUIRE_LOGIN', 'false'), FILTER_VALIDATE_BOOLEAN),
     // Password of the first "admin" account, created on first start. Changed at first sign-in.
     'initial_admin_password' => $env('ADMIN_INITIAL_PASSWORD', 'admin123'),
     'page_size' => (int)$env('PAGE_SIZE', 50),

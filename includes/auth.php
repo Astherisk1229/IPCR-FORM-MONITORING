@@ -10,11 +10,21 @@ declare(strict_types=1);
 const ROLES = ['admin' => 'Administrator', 'encoder' => 'Encoder', 'viewer' => 'Viewer'];
 const ROLE_RANK = ['viewer' => 1, 'encoder' => 2, 'admin' => 3];
 
+function login_enabled(): bool
+{
+    return (bool)cfg('require_login');
+}
+
 function current_user(): ?array
 {
     static $user = false;
     if ($user !== false) {
         return $user;
+    }
+    if (!login_enabled()) {
+        // Open mode: no sign-in, everyone works as the office with full access.
+        return $user = ['id' => 'office', 'username' => 'office', 'full_name' => 'Office', 'role' => 'admin',
+            'active' => 1, 'must_change_password' => 0, 'password_hash' => ''];
     }
     $user = null;
     if (!empty($_SESSION['uid'])) {

@@ -1,14 +1,19 @@
 (function () {
   'use strict';
 
-  // Mobile menu.
+  // Sidebar on small screens.
   var toggle = document.querySelector('.nav-toggle');
-  if (toggle) {
-    toggle.addEventListener('click', function () {
-      var nav = document.getElementById('mainnav');
-      var open = nav.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
+  var sidebar = document.getElementById('sidebar');
+  var backdrop = document.querySelector('.sidebar-backdrop');
+  function setMenu(open) {
+    sidebar.classList.toggle('open', open);
+    backdrop.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (toggle && sidebar && backdrop) {
+    toggle.addEventListener('click', function () { setMenu(!sidebar.classList.contains('open')); });
+    backdrop.addEventListener('click', function () { setMenu(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
   }
 
   // Confirm destructive actions.
