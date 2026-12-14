@@ -4,6 +4,8 @@ declare(strict_types=1);
 const STATUSES = ['On-Time', 'Late', 'Pending', 'Overdue'];
 /** Filter value meaning "no form received yet" (Pending or Overdue). */
 const NOT_SUBMITTED = 'Not submitted';
+/** period_id value for the tracker's "All periods" view (received forms only). */
+const ALL_PERIODS = 'all';
 
 function e($s): string
 {

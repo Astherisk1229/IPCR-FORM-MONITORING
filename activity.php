@@ -25,6 +25,7 @@ foreach ($users as &$u) {
 unset($u);
 
 render_header('Activity log');
+render_settings_tabs();
 ?>
 <div class="page-head"><div><h1>Activity log</h1><p class="muted">Every sign-in, encoding, edit and deletion, with who did it and when.</p></div></div>
 <form method="get" class="filters" data-autosubmit>

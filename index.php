@@ -18,11 +18,8 @@ $rows = compliance_rows($period);
 $t = totals($rows);
 $byMun = summarize($rows, 'municipality');
 $byTeam = summarize($rows, 'team');
-$missing = array_values(array_filter($rows, fn($r) => !$r['date_submitted']));
 $daysLeft = (int)floor((strtotime($period['deadline']) - strtotime(today())) / 86400);
 
-$recent = array_values(array_filter(store()->all('activity_log', [], 'created_at', 'desc', 60), fn($a) => $a['entity'] === 'submission'));
-$recent = array_slice($recent, 0, 8);
 ?>
 <div class="page-head">
   <div>
@@ -43,13 +40,13 @@ $recent = array_slice($recent, 0, 8);
 </div>
 
 <section class="kpis">
-  <div class="kpi"><span class="kpi-label">Personnel on master list</span><span class="kpi-value"><?= $t['total'] ?></span></div>
-  <div class="kpi"><span class="kpi-label">Submitted</span><span class="kpi-value"><?= $t['submitted'] ?></span><span class="kpi-sub"><?= $t['pct'] ?>% complete</span></div>
-  <a class="kpi kpi-ontime" href="compliance.php?period_id=<?= $period['id'] ?>&status=On-Time"><span class="kpi-label">On-Time</span><span class="kpi-value"><?= $t['On-Time'] ?></span></a>
-  <a class="kpi kpi-late" href="compliance.php?period_id=<?= $period['id'] ?>&status=Late"><span class="kpi-label">Late</span><span class="kpi-value"><?= $t['Late'] ?></span></a>
-  <a class="kpi <?= $daysLeft < 0 ? 'kpi-overdue' : 'kpi-pending' ?>" href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">
-    <span class="kpi-label"><?= $daysLeft < 0 ? 'Overdue (not submitted)' : 'Pending' ?></span>
+  <a class="kpi" href="tracker.php?period_id=<?= $period['id'] ?>"><span class="kpi-label">Personnel on master list</span><span class="kpi-value"><?= $t['total'] ?></span></a>
+  <div class="kpi kpi-ontime"><span class="kpi-label">Submitted</span><span class="kpi-value"><?= $t['submitted'] ?></span><span class="kpi-sub"><?= $t['pct'] ?>% complete · <?= $t['On-Time'] ?> on-time</span></div>
+  <a class="kpi kpi-late" href="tracker.php?period_id=<?= $period['id'] ?>&status=Late"><span class="kpi-label">Late</span><span class="kpi-value"><?= $t['Late'] ?></span></a>
+  <a class="kpi <?= $daysLeft < 0 ? 'kpi-overdue' : 'kpi-pending' ?>" href="tracker.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">
+    <span class="kpi-label">Not submitted<?= $daysLeft < 0 ? ' (overdue)' : '' ?></span>
     <span class="kpi-value"><?= $t['Pending'] + $t['Overdue'] ?></span>
+    <span class="kpi-sub">Click to see who</span>
   </a>
 </section>
 
@@ -96,42 +93,6 @@ $recent = array_slice($recent, 0, 8);
   </section>
 </div>
 
-<div class="grid-2">
-  <section class="card">
-    <div class="card-head">
-      <h2>Not yet submitted (<?= count($missing) ?>)</h2>
-      <a href="compliance.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">See all</a>
-    </div>
-    <?php if (!$missing): ?>
-      <p class="muted"><?= $t['total'] ? 'Everyone on the master list has submitted for this period.' : 'No personnel on the master list yet.' ?></p>
-    <?php else: ?>
-    <table class="table compact">
-      <thead><tr><th>Name</th><th>Municipality</th><th>FVT team</th><th>Status</th><?php if (can('encoder')): ?><th></th><?php endif; ?></tr></thead>
-      <tbody>
-      <?php foreach (array_slice($missing, 0, 15) as $r): ?>
-        <tr>
-          <td><?= e($r['full_name']) ?></td><td><?= e($r['municipality']) ?></td><td><?= e($r['team']) ?></td>
-          <td><?= status_badge($r['status']) ?></td>
-          <?php if (can('encoder')): ?><td><a href="encode.php?personnel_id=<?= $r['personnel_id'] ?>&period_id=<?= $period['id'] ?>">Encode</a></td><?php endif; ?>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-    <?php if (count($missing) > 15): ?><p class="muted">and <?= count($missing) - 15 ?> more.</p><?php endif; ?>
-    <?php endif; ?>
-  </section>
-
-  <section class="card">
-    <div class="card-head"><h2>Recent encoding activity</h2><a href="activity.php">Activity log</a></div>
-    <?php if (!$recent): ?><p class="muted">Nothing encoded yet.</p><?php else: ?>
-    <ul class="timeline">
-      <?php foreach ($recent as $a): ?>
-        <li><span class="when"><?= e(fmt_datetime($a['created_at'])) ?></span> <strong><?= e($a['user_name'] ?? 'System') ?></strong> <?= e($a['details']) ?></li>
-      <?php endforeach; ?>
-    </ul>
-    <?php endif; ?>
-  </section>
-</div>
 <?php
 render_footer();
 
@@ -142,7 +103,7 @@ function notyet_link(array $g, string $key, array $period): string
     if (!$n || empty($g['id'])) {
         return (string)$n;
     }
-    $href = 'compliance.php?' . http_build_query(['period_id' => $period['id'], $key => $g['id'], 'status' => NOT_SUBMITTED]);
+    $href = 'tracker.php?' . http_build_query(['period_id' => $period['id'], $key => $g['id'], 'status' => NOT_SUBMITTED]);
     return '<a href="' . e($href) . '" title="Show who has not submitted">' . $n . '</a>';
 }
 

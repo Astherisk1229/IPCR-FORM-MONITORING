@@ -7,7 +7,7 @@ if ($id = id_param($_GET, 'id')) {
     $sub = store()->get('submissions', $id);
     if (!$sub) {
         flash('error', 'That record no longer exists.');
-        redirect('submissions.php');
+        redirect('tracker.php');
     }
 }
 
@@ -122,7 +122,7 @@ if (is_post()) {
             log_activity('update', 'submission', $newId, sprintf('updated %s (%s)%s', $sub['tracking_no'], $person['full_name'],
                 $changes ? ': changed ' . implode(', ', $changes) : ''));
             flash('success', sprintf('Saved %s. Status: %s.', $sub['tracking_no'], $status));
-            redirect('submissions.php');
+            redirect('tracker.php?period_id=' . $period['id']);
         }
 
         $seq = store()->increment('counters', 'submissions', 'value');
@@ -231,7 +231,7 @@ render_header($sub ? 'Edit IPCR record' : 'Encode IPCR');
 
   <div class="form-actions span-2">
     <button type="submit" class="btn" id="save-btn"><?= $sub ? 'Save changes' : 'Log submission' ?></button>
-    <a class="btn btn-link" href="<?= $sub ? 'submissions.php' : 'index.php' ?>">Cancel</a>
+    <a class="btn btn-link" href="<?= $sub ? 'tracker.php' : 'index.php' ?>">Cancel</a>
   </div>
 </form>
 <?php render_footer();

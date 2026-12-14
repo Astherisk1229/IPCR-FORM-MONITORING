@@ -16,9 +16,13 @@ not submitted shows as Pending (before the deadline) or Overdue (after it).
 - **Duplicate prevention**: the form warns live and the server refuses a second record for the same
   person and period, with a link to the existing one. It also warns when another person with the same
   name already submitted.
-- **Search and filters** by name or tracking number, municipality, FVT team, position, period and status.
-- **Compliance dashboard**: totals, submissions per municipality, completion per FVT team,
-  list of non-submitters for the current period, recent encoding activity.
+- **IPCR Tracker**: one list per rating period with everyone on the master list, submitted or not,
+  filtered by name or tracking number, municipality, FVT team, position and status ("Not submitted"
+  covers Pending and Overdue). "All periods" lists every received form.
+- **Dashboard**: totals, submissions per municipality, completion per FVT team; every "Not yet" count
+  opens the Tracker filtered to those non-submitters.
+- **Sidebar**: Dashboard, Encode IPCR, IPCR Tracker, Personnel, Settings (rating periods, dropdown
+  lists, activity log, and users when sign-in is on).
 - **Exports**: Excel (.xlsx) of any filtered list, and a print-ready report (summary per municipality
   and team, personnel list, "Prepared by / Noted by" lines) that saves as PDF from the browser.
 - **No sign-in by default**: the app opens straight on the Dashboard, with a left sidebar for navigation.

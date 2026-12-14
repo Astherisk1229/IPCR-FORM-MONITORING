@@ -55,6 +55,7 @@ if (is_post()) {
 }
 
 render_header('Lists');
+render_settings_tabs();
 ?>
 <div class="page-head"><div><h1>Dropdown lists</h1><p class="muted">The choices offered when encoding. Hide an entry instead of deleting it so old records keep their values.</p></div></div>
 <div class="grid-3">
