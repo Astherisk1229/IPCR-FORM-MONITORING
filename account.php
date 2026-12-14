@@ -1,5 +1,8 @@
 <?php
 require __DIR__ . '/includes/bootstrap.php';
+if (!login_enabled()) {
+    redirect('index.php');
+}
 $u = require_login();
 
 $errors = [];

@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/includes/bootstrap.php';
 
-if (current_user()) {
+if (!login_enabled() || current_user()) {
     redirect('index.php');
 }
 $error = null;
