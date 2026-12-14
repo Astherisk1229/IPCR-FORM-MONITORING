@@ -168,3 +168,33 @@ a.kpi:hover { box-shadow: 0 2px 8px rgba(16,24,40,.12); }
 .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; flex-wrap: wrap; }
 .tabs a { padding: .55rem .9rem; text-decoration: none; color: inherit; border-bottom: 3px solid transparent; margin-bottom: -1px; font-weight: 500; }
 .tabs a.active { border-bottom-color: var(--green); font-weight: 600; }
+
+/* Smooth page changes: never a blank screen between pages */
+html { background: var(--bg); }
+@view-transition { navigation: auto; }
+.loadbar { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--late); z-index: 100; opacity: 0; transition: width .4s ease, opacity .2s; pointer-events: none; }
+body.loading .loadbar { width: 70%; opacity: 1; transition: width 3s cubic-bezier(.1,.7,.3,1), opacity .2s; }
+body.loading main.container { opacity: .6; transition: opacity .15s .1s; }
+
+/* Calmer look: fewer lines, quieter labels and links */
+:root { --shadow: 0 1px 2px rgba(16, 24, 40, .05); --line: #e5e9ec; }
+body { font-size: 14.5px; }
+h1 { font-size: 1.4rem; font-weight: 650; }
+.container { padding: 1.5rem 1.75rem; }
+.card { border-color: var(--line); padding: 1.1rem 1.25rem; }
+label { font-weight: 500; color: var(--muted); font-size: .8rem; }
+.table th { text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; border-bottom-width: 1px; }
+.table td { border-bottom-color: #eef1f3; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table td a, .table .linklike { text-decoration: none; font-weight: 600; }
+.table td a:hover, .table .linklike:hover { text-decoration: underline; }
+.kpi { border-top-width: 3px; }
+.kpi-sub { font-size: .78rem; }
+.filters { padding: .75rem 1rem; gap: .6rem .75rem; }
+.filters label { min-width: 130px; }
+.small { font-size: .82rem; }
+details.import summary { cursor: pointer; font-weight: 600; color: var(--green); }
+details.import[open] summary { margin-bottom: .6rem; }
+.hint a { text-decoration: none; font-weight: 600; }
+.filters .grow { flex: 1 1 180px; }
+.filters label { min-width: 120px; }

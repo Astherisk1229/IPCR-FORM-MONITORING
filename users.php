@@ -62,8 +62,8 @@ usort($users, fn($a, $b) => [-(int)$a['active'], $a['full_name']] <=> [-(int)$b[
 render_header('Users');
 render_settings_tabs();
 ?>
-<div class="page-head"><div><h1>User accounts</h1>
-<p class="muted">Administrators manage everything. Encoders log submissions and maintain personnel. Viewers can only look and export.</p></div></div>
+<div class="page-head"><div><h1>Users</h1>
+</div></div>
 <div class="grid-2">
 <div class="card table-wrap">
   <table class="table">

@@ -23,7 +23,7 @@ $daysLeft = (int)floor((strtotime($period['deadline']) - strtotime(today())) / 8
 ?>
 <div class="page-head">
   <div>
-    <h1>Compliance dashboard</h1>
+    <h1>Dashboard</h1>
     <p class="muted">
       <?= e($period['label']) ?> · Deadline <strong><?= e(fmt_date($period['deadline'])) ?></strong>
       <?php if ($daysLeft > 0): ?>(<?= $daysLeft ?> day<?= $daysLeft === 1 ? '' : 's' ?> left)
@@ -31,9 +31,9 @@ $daysLeft = (int)floor((strtotime($period['deadline']) - strtotime(today())) / 8
       <?php else: ?>(<?= -$daysLeft ?> day<?= $daysLeft === -1 ? '' : 's' ?> past)<?php endif; ?>
     </p>
   </div>
-  <form method="get" class="inline">
+  <form method="get" class="inline" data-autosubmit>
     <label>Rating period
-      <select name="period_id" onchange="this.form.submit()"><?= options(periods(), $period['id']) ?></select>
+      <select name="period_id"><?= options(periods(), $period['id']) ?></select>
     </label>
     <noscript><button class="btn">Go</button></noscript>
   </form>
@@ -46,7 +46,7 @@ $daysLeft = (int)floor((strtotime($period['deadline']) - strtotime(today())) / 8
   <a class="kpi <?= $daysLeft < 0 ? 'kpi-overdue' : 'kpi-pending' ?>" href="tracker.php?period_id=<?= $period['id'] ?>&status=<?= urlencode(NOT_SUBMITTED) ?>">
     <span class="kpi-label">Not submitted<?= $daysLeft < 0 ? ' (overdue)' : '' ?></span>
     <span class="kpi-value"><?= $t['Pending'] + $t['Overdue'] ?></span>
-    <span class="kpi-sub">Click to see who</span>
+    <span class="kpi-sub">See who →</span>
   </a>
 </section>
 

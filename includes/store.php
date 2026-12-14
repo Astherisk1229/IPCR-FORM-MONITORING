@@ -19,6 +19,63 @@ abstract class Store
     /** @var array<string, array> per-request cache of query results */
     protected array $cache = [];
 
+    /**
+     * Folder for a cache shared between requests (null = off). Reads are kept on the server's disk
+     * and dropped as soon as this app writes to that collection, so most page loads need no
+     * database round trip. Entries also expire after SHARED_TTL seconds, which covers edits made
+     * outside the app (Firebase console) or by a second server instance.
+     */
+    protected ?string $sharedDir = null;
+    private const SHARED_TTL = 300;
+
+    private function sharedPath(string $col, string $key): string
+    {
+        return $this->sharedDir . '/' . $col . '.' . md5($key) . '.cache';
+    }
+
+    private function sharedGen(string $col): float
+    {
+        $g = @file_get_contents($this->sharedDir . '/' . $col . '.gen');
+        return $g === false ? 0.0 : (float)$g;
+    }
+
+    /** Read through the shared cache: $fetch runs only on a miss. */
+    private function cached(string $col, string $key, callable $fetch)
+    {
+        if (array_key_exists($key, $this->cache)) {
+            return $this->cache[$key];
+        }
+        if ($this->sharedDir !== null) {
+            $file = $this->sharedPath($col, $key);
+            $raw = @file_get_contents($file);
+            if ($raw !== false) {
+                $hit = @unserialize($raw, ['allowed_classes' => false]);
+                if (is_array($hit) && $hit['t'] > $this->sharedGen($col) && $hit['t'] > microtime(true) - self::SHARED_TTL) {
+                    return $this->cache[$key] = $hit['v'];
+                }
+            }
+            $started = microtime(true);
+            $value = $fetch();
+            if (is_dir($this->sharedDir) || @mkdir($this->sharedDir, 0700, true)) {
+                $tmp = $file . '.' . getmypid() . '.tmp';
+                if (@file_put_contents($tmp, serialize(['t' => $started, 'v' => $value])) !== false) {
+                    @rename($tmp, $file);
+                }
+            }
+            return $this->cache[$key] = $value;
+        }
+        return $this->cache[$key] = $fetch();
+    }
+
+    /** After a write: forget this request's results and invalidate the collection's shared entries. */
+    private function changed(string $col): void
+    {
+        $this->cache = [];
+        if ($this->sharedDir !== null && (is_dir($this->sharedDir) || @mkdir($this->sharedDir, 0700, true))) {
+            @file_put_contents($this->sharedDir . '/' . $col . '.gen', sprintf('%.6F', microtime(true) + 0.000001));
+        }
+    }
+
     abstract protected function fetchOne(string $col, string $id): ?array;
     abstract protected function fetchAll(string $col, array $where, ?string $orderBy, string $dir, ?int $limit): array;
     abstract protected function doCreate(string $col, array $data, ?string $id): string;
@@ -31,47 +88,52 @@ abstract class Store
         if ($id === null || $id === '' || !valid_id($id)) {
             return null;
         }
-        $key = "get:$col/$id";
-        if (!array_key_exists($key, $this->cache)) {
-            $this->cache[$key] = $this->fetchOne($col, $id);
-        }
-        return $this->cache[$key];
+        return $this->cached($col, "get:$col/$id", fn() => $this->fetchOne($col, $id));
     }
 
     /** All documents of a collection matching equality filters. */
     public function all(string $col, array $where = [], ?string $orderBy = null, string $dir = 'asc', ?int $limit = null): array
     {
         $key = 'all:' . $col . ':' . json_encode([$where, $orderBy, $dir, $limit]);
-        if (!array_key_exists($key, $this->cache)) {
-            $this->cache[$key] = $this->fetchAll($col, $where, $orderBy, $dir, $limit);
-        }
-        return $this->cache[$key];
+        return $this->cached($col, $key, fn() => $this->fetchAll($col, $where, $orderBy, $dir, $limit));
     }
 
     /** Create a document. With $id, fails with DuplicateDocument if it already exists. */
     public function create(string $col, array $data, ?string $id = null): string
     {
-        $this->cache = [];
-        return $this->doCreate($col, $data, $id);
+        try {
+            return $this->doCreate($col, $data, $id);
+        } finally {
+            $this->changed($col);
+        }
     }
 
     public function update(string $col, string $id, array $data): void
     {
-        $this->cache = [];
-        $this->doUpdate($col, $id, $data);
+        try {
+            $this->doUpdate($col, $id, $data);
+        } finally {
+            $this->changed($col);
+        }
     }
 
     public function delete(string $col, string $id): void
     {
-        $this->cache = [];
-        $this->doDelete($col, $id);
+        try {
+            $this->doDelete($col, $id);
+        } finally {
+            $this->changed($col);
+        }
     }
 
     /** Atomically add 1 to a numeric field (creating the document if needed); returns the new value. */
     public function increment(string $col, string $id, string $field): int
     {
-        $this->cache = [];
-        return $this->doIncrement($col, $id, $field);
+        try {
+            return $this->doIncrement($col, $id, $field);
+        } finally {
+            $this->changed($col);
+        }
     }
 
     public function count(string $col, array $where = []): int
@@ -102,7 +164,11 @@ class FirestoreStore extends Store
         $this->emulator = $emulatorHost ?: null;
         $root = $this->emulator ? 'http://' . $this->emulator : 'https://firestore.googleapis.com';
         $this->base = $root . '/v1/projects/' . rawurlencode($projectId) . '/databases/(default)/documents';
+        $this->sharedDir = sys_get_temp_dir() . '/ipcr-cache-' . md5($root . $projectId);
     }
+
+    /** One connection for all calls of a request: saves a TLS handshake per database call. */
+    private $curl = null;
 
     private function docName(string $col, string $id): string
     {
@@ -206,8 +272,15 @@ class FirestoreStore extends Store
         } else {
             $headers[] = 'Authorization: Bearer ' . $this->accessToken();
         }
-        $ch = curl_init($url);
+        if ($this->curl === null) {
+            $this->curl = curl_init();
+        } else {
+            curl_reset($this->curl);
+        }
+        $ch = $this->curl;
         curl_setopt_array($ch, [
+            CURLOPT_URL            => $url,
+            CURLOPT_ENCODING       => '',
             CURLOPT_CUSTOMREQUEST  => $method,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER     => $headers,

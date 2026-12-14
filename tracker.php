@@ -52,7 +52,6 @@ if ($allPeriods) {
     $rows = compliance_rows($period, $f);
     $t = totals($f['status'] === '' ? $rows : compliance_rows($period, ['status' => ''] + $f)); // summary ignores the status filter
 }
-$back = http_build_query($_GET);
 ?>
 <div class="page-head">
   <div>
@@ -83,7 +82,7 @@ $back = http_build_query($_GET);
         <?php if ($allPeriods): ?><th>Rating period</th><?php endif; ?>
         <th><?php if ($allPeriods): ?><a href="<?= e(qs(['sort' => $sort === 'date_desc' ? 'date_asc' : 'date_desc', 'page' => null])) ?>">Date submitted <?= $sort === 'date_asc' ? '▲' : ($sort === 'date_desc' ? '▼' : '') ?></a><?php else: ?>Date submitted<?php endif; ?></th>
         <th>Tracking no.</th><th>Status</th>
-        <?php if (can('encoder')): ?><th class="actions">Actions</th><?php endif; ?>
+        <?php if (can('encoder')): ?><th class="actions"></th><?php endif; ?>
       </tr>
     </thead>
     <tbody>
@@ -102,13 +101,6 @@ $back = http_build_query($_GET);
         <td class="actions">
           <?php if ($sid): ?>
             <a href="encode.php?id=<?= e($sid) ?>">Edit</a>
-            <?php if (can('admin')): ?>
-            <form method="post" class="inline" data-confirm="Delete <?= e($r['tracking_no']) ?> for <?= e($r['full_name']) ?>? The employee goes back to Not submitted for that period.">
-              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($sid) ?>">
-              <input type="hidden" name="back" value="<?= e($back) ?>">
-              <button class="linklike danger" type="submit">Delete</button>
-            </form>
-            <?php endif; ?>
           <?php else: ?>
             <a href="encode.php?personnel_id=<?= e($r['personnel_id']) ?>&period_id=<?= e($period['id']) ?>">Encode</a>
           <?php endif; ?>
