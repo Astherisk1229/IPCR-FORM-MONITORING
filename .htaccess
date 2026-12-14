@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "^(config(\.local)?(\.sample)?\.php|README\.md|\.gitignore)$">
+    Require all denied
+</FilesMatch>
